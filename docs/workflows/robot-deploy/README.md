@@ -98,7 +98,7 @@ folder, the udev rules, the laptop's key in `~/.ssh/authorized_keys`.
 | Codex sessions (deleted 2026-12-01) | `codex-sessions-2026-08_to_12.tar` |
 | Empty or failed eval runs that could not be repaired | none (the user did not want them) |
 | `_trash_20261103`, `_trash_20261117` in the HF cache, the public RoboTwin clone | none |
-| Chrome profile `Profile 9` and the Edge profile (wwq's Google, ChatGPT, Microsoft/NUS, claude.ai, GitHub, HF, Feishu web logins); the same sites' cookies in Chrome `Default` (kc's profile, unused since 2026-10-22); Claude CLI logs in `~/.cache/claude-cli-nodejs/*wwq*`; `~/.lerobot-worktree-copies/from-old-wwq-git` | bookmarks (not the history) + the logs and the old git copy in `wwq-extra-20261202.tgz` |
+| Chrome profile `Profile 9` (wwq's Google account; Google, ChatGPT, Microsoft/NUS, claude.ai, GitHub, HF web logins); the whole shared Edge profile (never signed in; wwq's Feishu, ChatGPT, GitHub web logins were in it); in the shared Chrome `Default` (kc's, unused since 2026-10-22) the cookies of those sites and the whole browsing history; Claude CLI logs in `~/.cache/claude-cli-nodejs/*wwq*`; `~/.lerobot-worktree-copies/from-old-wwq-git` | bookmarks (not the history) + the logs and the old git copy in `wwq-extra-20261202.tgz` |
 | HF token, GitHub login (`gh` and VS Code), `~/wwq/.wandb_api_key`, Claude login (CLI credentials, desktop app cookies and token cache) | none (credentials; the wandb key should be revoked) |
 
 Configuration that was removed, to recreate it on another machine:
