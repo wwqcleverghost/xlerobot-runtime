@@ -534,6 +534,10 @@ def record_loop(
                 if pred != pred_stage:
                     print(f"[prog]  {timestamp:6.2f}s  {p:.2f}  stage {k} {pct:4.0%}", flush=True)
                 pred_stage = pred
+            # [eval] PROG_END for models that predict progress without feeding it back (v9, progpred): only when set
+            if not memory and os.environ.get("PROG_END") and prog_now >= float(os.environ["PROG_END"]):
+                events["exit_early"] = True
+                events["prog_end_hit"] = True
 
         elif policy is None and isinstance(teleop, Teleoperator):
             act = teleop.get_action()

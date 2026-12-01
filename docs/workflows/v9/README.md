@@ -117,7 +117,7 @@ Reference: `v6-flow_h16_s8` (same demos, no rollouts, no progress).
   `STALL_TRIGGER=slope`: the stall test becomes "the slope of the line from the trial start to the current progress (progress / time)
   fell at every chunk for <s> s" (a rise of up to `STALL_SLOPE_TOL`, 2%, still counts). Offline on 59 progself trials (2026-11-20):
   3 s caught 23/23 failures (median 6.8 s) and fired in 4/36 successes before 43%; 4 s with no tolerance: 0/36, 15/23.
-- v9 models print `[v9] progress` and log it in `stages.csv` (pred = stage, progress = v / 9).
+- v9 models print `[v9] progress` and log it in `stages.csv` (pred = stage, progress = v / 9). With `PROG_END` set, reaching it with the predicted progress also ends the trial (as for the feedback models); unset, nothing changes.
 - `PLACE=<demo episodes>` (with `PROG_END`, grasp-only trials): after a success the robot puts the tape back itself. The arm holding it (gripper reading > 6) carries it, gripper shut, to the rest pose, follows a random demo of the same arm from its start to its grasp pose, opens slowly and retreats the same way; the tape lands near where that demo's tape started. The path gets a 5-frame median and at most 4° per frame. The grasping arm of a demo is the first gripper commanded shut but held above 6 by the tape for 0.5 s. Lists used for the hard spots on 2026-12-01: right arm zone A `0,1,8,9,10,42,44,45,47,49,53,54`, left arm far left `20,21,32,33,41`. `PROG_END` 0.40: at 0.35 the progress jumps past while the gripper only touches the tape (2026-12-01, ep4).
 
 ## Gates before the robot
