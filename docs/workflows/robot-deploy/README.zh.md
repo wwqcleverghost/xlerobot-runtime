@@ -94,7 +94,7 @@ python -m lerobot.robots.xlerobot.xlerobot_host
 | Codex 会话（2026-12-01 删除） | `codex-sessions-2026-08_to_12.tar` |
 | 修不好的空 / 失败评测运行 | 无（用户不要了） |
 | HF 缓存里的 `_trash_20261103`、`_trash_20261117`，公开的 RoboTwin 克隆 | 无 |
-| Chrome 配置 `Profile 9` 和 Edge 配置（wwq 的 Google、ChatGPT、微软/NUS、claude.ai、GitHub、HF 网页登录）；`~/.cache/claude-cli-nodejs/*wwq*` 里的 Claude 命令行日志；`~/.lerobot-worktree-copies/from-old-wwq-git` | 书签和浏览记录 + 日志和旧 git 副本在 `wwq-extra-20261202.tgz` |
+| Chrome 配置 `Profile 9` 和 Edge 配置（wwq 的 Google、ChatGPT、微软/NUS、claude.ai、GitHub、HF、飞书网页登录）；Chrome `Default`（kc 的配置，2026-10-22 后没人用）里这些网站的 cookie；`~/.cache/claude-cli-nodejs/*wwq*` 里的 Claude 命令行日志；`~/.lerobot-worktree-copies/from-old-wwq-git` | 书签（不含浏览记录）+ 日志和旧 git 副本在 `wwq-extra-20261202.tgz` |
 | HF token、GitHub 登录（`gh` 和 VS Code）、`~/wwq/.wandb_api_key`、Claude 登录（命令行凭据、桌面 app 的 cookie 和 token 缓存） | 无（凭据；wandb key 应作废） |
 
 删除的配置，在别的机器上重建：
