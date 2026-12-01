@@ -340,6 +340,42 @@ class EvaluationTests(unittest.TestCase):
         self.assertLess(done, 30)
         self.assertEqual(sent[-1], {g: 20.0, j: 120.0, "x.vel": 0.0})
 
+    def test_demo_grasp_finds_the_arm_held_open_by_the_tape(self):
+        n = 60
+        state, action = np.zeros((n, 12)), np.zeros((n, 12))
+        state[:, 6] = np.arange(n)  # right shoulder_pan moves toward the tape
+        state[10:, 11] = 30.0  # right gripper opens ...
+        action[10:, 11] = 30.0
+        action[40:, 11] = 0.0  # ... is commanded shut at frame 40 but the tape holds it at 20
+        state[40:, 11] = 20.0
+        state[50:, 5], action[50:, 5] = 30.0, 30.0  # left only opens (to receive), never held
+        side, path, opening = evaluation.demo_grasp(state, action)
+        self.assertEqual(side, "right")
+        self.assertEqual(len(path), 41)  # frames 0..40
+        self.assertEqual(path[-1, 0], 40.0)
+        self.assertEqual(opening, 30.0)
+
+    def test_place_tape_carries_the_tape_shut_then_opens_and_retreats(self):
+        rest = {f"{s}_arm_{j}.pos": 0.0 for s in ("left", "right") for j in (*evaluation.ARM5, "gripper")}
+        path = np.stack([np.linspace(0, 30, 10)] * 5, axis=1)
+        demos = {7: ("right", path, 35.0), 8: ("left", path, 35.0)}
+        sent = []
+        robot = SimpleNamespace(get_observation=lambda: {**rest, "right_arm_gripper.pos": 15.0},
+                                action_features={"x.vel": float}, send_action=sent.append)
+        with patch.object(evaluation.time, "sleep"):
+            used = evaluation.place_tape(robot, demos, rest, 30, 40.0, np.random.default_rng(0))
+        self.assertEqual(used, 7)  # the right gripper holds the tape: a right-arm demo
+        g, pan = "right_arm_gripper.pos", "right_arm_shoulder_pan.pos"
+        top = max(range(len(sent)), key=lambda i: sent[i][pan])
+        before = [a[g] for a in sent[:top]]
+        self.assertTrue(all(b <= a for a, b in zip(before, before[1:])))  # never opens on the way (15 -> 0) ...
+        self.assertEqual(before[-1], 0.0)  # ... and is shut at the grasp pose
+        self.assertEqual(sent[-1][g], 35.0)  # opened there ...
+        self.assertEqual(sent[-1][pan], 0.0)  # ... and back along the path
+        self.assertTrue(all(a["left_arm_gripper.pos"] == 0.0 for a in sent))  # the other arm stays at rest
+        empty = SimpleNamespace(get_observation=lambda: rest, action_features={}, send_action=sent.append)
+        self.assertIsNone(evaluation.place_tape(empty, demos, rest, 30, 40.0, np.random.default_rng(0)))
+
 
 if __name__ == "__main__":
     unittest.main()

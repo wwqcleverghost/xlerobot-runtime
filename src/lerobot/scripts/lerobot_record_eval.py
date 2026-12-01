@@ -1040,6 +1040,85 @@ def dataset_start_pose(repo_id: str) -> dict[str, float]:
     return {n: float(v) for n, v in zip(names, median) if n.endswith(".pos")}
 
 
+ARM5 = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
+
+
+def demo_grasp(state: np.ndarray, action: np.ndarray, hold: int = 15) -> tuple[str, np.ndarray, float]:
+    """[eval] PLACE: in one demo (12-joint state / action, left arm first), the arm that grasps the tape: the first
+    gripper commanded shut but held open by the tape (action 5 below state, state > 6) for `hold` frames. Returns
+    that arm ("left"/"right"), its 5 joint states from frame 0 to the grasp, and its widest gripper opening before."""
+    first = {}
+    for side, j in (("left", 5), ("right", 11)):
+        held = (action[:, j] - state[:, j] < -5) & (state[:, j] > 6)
+        run = np.convolve(held, np.ones(hold), "valid") >= hold
+        first[side] = int(np.argmax(run)) if run.any() else len(state)
+    side = min(first, key=first.get)
+    k = first[side]
+    if k >= len(state):
+        raise ValueError("no grasp in this demo")
+    j0 = 0 if side == "left" else 6
+    path = state[: k + 1, j0 : j0 + 5]
+    # 5-frame median per joint: readings have one-frame spikes (up to 33 deg in v6 ep 1) the arm must not chase
+    path = np.median(np.lib.stride_tricks.sliding_window_view(np.pad(path, ((2, 2), (0, 0)), mode="edge"), 5, axis=0), axis=-1)
+    return side, path, float(state[: k + 1, j0 + 5].max())
+
+
+def place_demos(repo_id: str, episodes: list[int]) -> dict[int, tuple[str, np.ndarray, float]]:
+    """[eval] PLACE=<episodes>: demo_grasp of these episodes of the training set (local copy)."""
+    root = HF_LEROBOT_HOME / repo_id
+    cols = ["episode_index", "frame_index", "observation.state", "action"]
+    df = pd.concat(pd.read_parquet(f, columns=cols) for f in sorted((root / "data").rglob("*.parquet")))
+    out = {}
+    for e in episodes:
+        g = df[df.episode_index == e].sort_values("frame_index")
+        out[e] = demo_grasp(np.stack(g["observation.state"]), np.stack(g["action"]))
+    return out
+
+
+def place_tape(robot, demos: dict, rest: dict[str, float], fps: int, speed: float, rng) -> int | None:
+    """[eval] PLACE: after a successful grasp-only trial, put the tape back on the table with the arm holding it (the
+    more open gripper, > 6): to the rest pose with that gripper kept shut, along a random demo of the same arm from its
+    start to its grasp pose, open the gripper there, and back the same way. The tape lands about where that demo's tape
+    started (PLACE lists demos that start in the hard spots). Returns the demo used, None when skipped."""
+    obs = robot.get_observation()
+    grip = {side: float(obs[f"{side}_arm_gripper.pos"]) for side in ("left", "right")}
+    side = max(grip, key=grip.get)
+    choices = sorted(e for e, d in demos.items() if d[0] == side)
+    if grip[side] < 6 or not choices:
+        print(f"[place] skipped: no tape in a gripper ({grip}) or no {side}-arm demo", flush=True)
+        return None
+    e = int(rng.choice(choices))
+    _, path, opening = demos[e]
+    keys = [f"{side}_arm_{j}.pos" for j in ARM5]
+    g = f"{side}_arm_gripper.pos"
+    hold = {**rest, g: 0.0}
+    base = {k: 0.0 for k in BASE_STOP if k in robot.action_features}
+
+    last = [path[0]]
+
+    def send(row, gv, max_step=4.0):
+        """one command per frame, split into steps of at most `max_step` deg (no jerks)."""
+        n = max(1, int(np.ceil(np.abs(np.asarray(row) - last[0]).max() / max_step)))
+        for i in range(1, n + 1):
+            r = last[0] + (np.asarray(row) - last[0]) * i / n
+            robot.send_action({**hold, **dict(zip(keys, map(float, r))), g: gv, **base})
+            time.sleep(1 / fps)
+        last[0] = np.asarray(row, dtype=float)
+
+    print(f"[place] {side} arm puts the tape where demo {e} started", flush=True)
+    reset_arms(robot, {**hold, **dict(zip(keys, map(float, path[0])))}, fps, speed, gripper_open=None)
+    for row in path:
+        send(row, 0.0)
+    n = int(0.7 * fps)
+    for i in range(n + 1):  # open slowly: the tape is set down, not dropped
+        send(path[-1], opening * i / n)
+    for _ in range(int(0.5 * fps)):
+        send(path[-1], opening)
+    for row in path[::-1]:
+        send(row, opening)
+    return e
+
+
 def _ease_path(path: list[float], durations: list[float], t: float) -> float:
     """Position at time `t` along cosine-eased segments between `path` waypoints."""
     for a, b, d in zip(path, path[1:], durations):
@@ -1050,11 +1129,12 @@ def _ease_path(path: list[float], durations: list[float], t: float) -> float:
 
 
 def reset_arms(
-    robot, target: dict[str, float], fps: int, speed: float, gripper_open: float = 50.0, gripper_gain: float = 2.0
+    robot, target: dict[str, float], fps: int, speed: float, gripper_open: float | None = 50.0, gripper_gain: float = 2.0
 ) -> None:
     """Cosine-eased joint move from the current pose to `target`, all joints at once; base held still.
     Arm joints arrive together (at least 2 s). Grippers run at `gripper_gain` x `speed`, opening to
-    `gripper_open` (RANGE_0_100: 100 = open) and then closing to their rest value."""
+    `gripper_open` (RANGE_0_100: 100 = open) and then closing to their rest value; None: straight to the target
+    (PLACE: a gripper holding the tape must not open on the way)."""
     obs = robot.get_observation()
     start = {k: float(obs[k]) for k in target}
     base = {k: 0.0 for k in BASE_STOP if k in robot.action_features}
@@ -1062,7 +1142,7 @@ def reset_arms(
     arm_s = max([2.0] + [abs(target[k] - start[k]) / speed for k in arm])
     paths = {k: ([start[k], target[k]], [arm_s]) for k in arm}
     for k in target.keys() - set(arm):
-        path = [start[k], gripper_open, target[k]]
+        path = [start[k], target[k]] if gripper_open is None else [start[k], gripper_open, target[k]]
         paths[k] = (path, [abs(b - a) / (gripper_gain * speed) for a, b in zip(path, path[1:])])
     n = int(max(sum(d) for _, d in paths.values()) * fps)
     for i in range(n + 1):
@@ -1279,6 +1359,11 @@ def record(cfg: RecordConfig) -> LeRobotDataset:
                 (Path(cfg.policy.pretrained_path) / "train_config.json").read_text()
             )["dataset"]["repo_id"]
             reset_pose = dataset_start_pose(reset_repo)
+            # [eval] PLACE=<demo episodes>: after a success the robot puts the tape back itself (place_tape)
+            place = place_demos(reset_repo, [int(e) for e in os.environ["PLACE"].split(",")]) if os.environ.get("PLACE") else None
+            place_rng = np.random.default_rng()
+            if place:
+                print("Place-back on: " + ", ".join(f"{e} {d[0]}" for e, d in place.items()), flush=True)
 
             def reset_both():
                 """Follower and (with --takeover) leader go to the rest pose at the same time."""
@@ -1342,6 +1427,9 @@ def record(cfg: RecordConfig) -> LeRobotDataset:
                 if auto_reset:
                     # [eval] Replace the idle reset loop: move arms back, ask for success, start next episode.
                     log_say("Reset the environment", cfg.play_sounds)
+                    placed = None
+                    if place and events.get("prog_end_hit") and not events["rerecord_episode"] and not events["stop_recording"]:
+                        placed = place_tape(robot, place, reset_pose, cfg.dataset.fps, cfg.reset_speed, place_rng)
                     reset_both()
                     if events["stop_recording"]:
                         break
@@ -1357,8 +1445,9 @@ def record(cfg: RecordConfig) -> LeRobotDataset:
                     if os.environ.get("PROG_END"):  # [eval] success = progress reached PROG_END (grasp test), no y/n
                         success = events.pop("prog_end_hit", False)
                         flush_stdin()
+                        where = f"The robot put the tape back (demo {placed})" if placed is not None else "Put the object back"
                         input(f"{'Reached' if success else 'Did not reach'} PROG_END -> {'success' if success else 'failure'}. "
-                              "Put the object back, then press Enter for the next trial: ")
+                              f"{where}, then press Enter for the next trial: ")
                     else:
                         success = ask_success()
                     events["exit_early"] = False  # ignore -> presses made while answering
