@@ -82,9 +82,8 @@ Earlier sessions ran it with its log in `/tmp/xlerobot_host.log`. Check that it 
 
 ## Removed from the lab PC on 2026-12-02
 
-Everything of wwq's on the lab PC was removed after it was on HF, on GitHub or in the takeaway archives (kept on the
-laptop in `~/wwq-takeaway`, not in this public repo). Kept on the lab PC: the conda env `lerobot-wwq`, the calibration
-folder, the udev rules, the laptop's key in `~/.ssh/authorized_keys`.
+The project's files on the lab PC were removed after they were on HF or GitHub; what exists only locally is in archives
+on the laptop (`~/wwq-takeaway`). Kept on the lab PC: the conda env `lerobot-wwq`, the calibration folder, the udev rules.
 
 | Removed | Backup |
 |---|---|
@@ -92,45 +91,8 @@ folder, the udev rules, the laptop's key in `~/.ssh/authorized_keys`.
 | Model copies in `outputs/hf_models/` | HF model repos (sha256 compared) |
 | Eval recordings in `outputs/eval/` and `~/.cache/huggingface/lerobot/wwqcleverghost/` | HF `eval-*` sets (file sizes compared); 11-20 / 12-01 runs merged into `eval-v6-flow_h16_s8_progself_rewind`, `eval-v9-flow_h16_s8_advback`, `eval-v6-flow_h16_s8_progdeltainc` with `dataset/episode_notes.csv` |
 | Training sets in the HF cache and `~/wwq/data/` | HF dataset repos; files that differ from HF (`episode_end.csv`, `stages_offline.csv`, the relabelled data of `v6-handover-curated-stagelabel` and `v8-handover2-stagelabel`) in `hf-cache-local-only.tgz` |
-| Other results in `outputs/` (v9 gate/offline, eval scores, stage checks, dataset viewer), the 11-03 v7 eval, logs, old scripts, vendor package `calib_param_xlerobot_xlr26009/` | `lab-outputs.tgz` |
-| Calibration and `~/.ssh/config` (originals kept) | `lab-calibration-and-ssh.tgz` |
-| Claude records: `~/.claude-wwq`, `~/.claude/projects/-home-marmotlab-wwq-lerobot`, the desktop app's session lists / scratch workspaces of the wwq accounts, `/tmp/claude-1000` task outputs | `claude-wwq-full-20261202.tgz` |
-| Codex sessions (deleted 2026-12-01) | `codex-sessions-2026-08_to_12.tar` |
-| Empty or failed eval runs that could not be repaired | none (the user did not want them) |
-| `_trash_20261103`, `_trash_20261117` in the HF cache, the public RoboTwin clone | none |
-| Chrome profile `Profile 9` (wwq's Google account; Google, ChatGPT, Microsoft/NUS, claude.ai, GitHub, HF web logins); the whole shared Edge profile (never signed in; wwq's Feishu, ChatGPT, GitHub web logins were in it); in the shared Chrome `Default` (kc's, unused since 2026-10-22) the cookies of those sites and the whole browsing history; Claude CLI logs in `~/.cache/claude-cli-nodejs/*wwq*`; `~/.lerobot-worktree-copies/from-old-wwq-git` | bookmarks (not the history) + the logs and the old git copy in `wwq-extra-20261202.tgz` |
-| HF token, GitHub login (`gh` and VS Code), `~/wwq/.wandb_api_key`, Claude login (CLI credentials, desktop app cookies and token cache) | none (credentials; the wandb key should be revoked) |
+| Other results in `outputs/` (v9 gate/offline, eval scores, stage checks, dataset viewer), the 11-03 v7 eval, vendor package `calib_param_xlerobot_xlr26009/` | `lab-outputs.tgz` |
+| Empty or failed eval runs that could not be repaired | none |
 
-Configuration that was removed, to recreate it on another machine:
-
-- Logins: `hf auth login` (a fine-grained token), `gh auth login`; wandb key in a file read by the training scripts,
-  never in the shell history.
-- `~/wwq/.wandb-sync`: a plain Python venv with `wandb`, used to `wandb sync` offline runs:
-  `python -m venv ~/wwq/.wandb-sync && ~/wwq/.wandb-sync/bin/pip install wandb`.
-- Shell alias in `~/.bashrc`:
-
-  ```bash
-  alias wwq='export CLAUDE_CONFIG_DIR=$HOME/.claude-wwq && conda activate lerobot-wwq && cd ~/wwq/lerobot'
-  ```
-
-- Desktop icon "Claude (wwq)": `~/.local/share/applications/claude-wwq.desktop` (`Exec=~/.local/bin/claude-wwq-gate`,
-  icon `~/.local/share/icons/claude-wwq.svg`). The gate asks "你是wwq吗！？", then runs the desktop app with
-  `CLAUDE_CONFIG_DIR=~/.claude-wwq`, syncing the session lists of the two wwq accounts before and after:
-
-  ```bash
-  # claude-wwq-gate
-  if zenity --question --title="Claude (wwq)" --text="你是wwq吗！？" --ok-label="是" --cancel-label="不是"; then
-    ~/.local/bin/claude-wwq-sync-sessions
-    env CLAUDE_CONFIG_DIR=$HOME/.claude-wwq claude-desktop "$@"
-    ~/.local/bin/claude-wwq-sync-sessions
-  else
-    zenity --info --title="Claude (wwq)" --text="用右边的" --timeout=3
-  fi
-  # claude-wwq-sync-sessions: rsync -au both ways between the two accounts' folders in
-  # ~/.config/Claude/claude-code-sessions/<account>/<org>/ (a symlink does not work), then drop local_<id>.json
-  # where a deleted_<id> marker exists, so a session deleted on one side does not come back.
-  ```
-
-- `~/.claude-wwq/settings.json`: model `opus[1m]`, plugins `ecc@ecc` (github `affaan-m/ECC`) and `ponytail@ponytail`
-  (github `DietrichGebert/ponytail`), `ECC_DISABLED_HOOKS=post:bash:command-log-audit,post:bash:command-log-cost`,
-  `autoMemoryDirectory` = the project memory folder. The full file is in `claude-wwq-full-20261202.tgz`.
+`~/wwq/.wandb-sync` was a plain Python venv with `wandb` for `wandb sync` of offline runs:
+`python -m venv ~/wwq/.wandb-sync && ~/wwq/.wandb-sync/bin/pip install wandb`.
