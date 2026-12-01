@@ -76,3 +76,54 @@ python -m lerobot.robots.xlerobot.xlerobot_host
 - 评测在编码前被中断，试次会停在 PNG：用 `LeRobotDataset(repo_id, root=...)` 打开数据集（跳过它的视频检查），
   调用 `_batch_save_episode_video(first, last + 1)`。缺了 footer 的数据 parquet 可以用同样列的完好文件的 footer 重建：
   扫描坏文件的页头，写一个新 footer（2026-12-02 对一次运行这样做过）。
+
+## 2026-12-02 从实验室电脑删除的内容
+
+实验室电脑上 wwq 的东西，确认已经在 HF、GitHub 或带走的压缩包里（放在笔记本 `~/wwq-takeaway`，不放进这个公开仓库）之后都删除了。
+保留在实验室电脑上的：conda 环境 `lerobot-wwq`、标定文件夹、udev 规则、`~/.ssh/authorized_keys` 里笔记本的 key。
+
+| 删除的 | 备份 |
+|---|---|
+| `~/wwq/lerobot`（本仓库的 checkout） | GitHub `main` |
+| `outputs/hf_models/` 里的模型副本 | HF 模型仓库（比对过 sha256） |
+| `outputs/eval/` 和 `~/.cache/huggingface/lerobot/wwqcleverghost/` 里的评测录制 | HF `eval-*` 测试集（比对过文件大小）；11-20 / 12-01 的运行合并成 `eval-v6-flow_h16_s8_progself_rewind`、`eval-v9-flow_h16_s8_advback`、`eval-v6-flow_h16_s8_progdeltainc`，带 `dataset/episode_notes.csv` |
+| HF 缓存和 `~/wwq/data/` 里的训练集 | HF 数据集仓库；和 HF 不一样的文件（`episode_end.csv`、`stages_offline.csv`、`v6-handover-curated-stagelabel` 和 `v8-handover2-stagelabel` 重标后的数据）在 `hf-cache-local-only.tgz` |
+| `outputs/` 里的其他结果（v9 gate/offline、评测分数、阶段检查、数据集网页工具）、11-03 的 v7 评测、日志、旧脚本、厂家包 `calib_param_xlerobot_xlr26009/` | `lab-outputs.tgz` |
+| 标定和 `~/.ssh/config`（原件保留） | `lab-calibration-and-ssh.tgz` |
+| Claude 记录：`~/.claude-wwq`、`~/.claude/projects/-home-marmotlab-wwq-lerobot`、桌面 app 里 wwq 账号的会话列表 / scratch 工作区、`/tmp/claude-1000` 的任务输出 | `claude-wwq-full-20261202.tgz` |
+| Codex 会话（2026-12-01 删除） | `codex-sessions-2026-08_to_12.tar` |
+| 修不好的空 / 失败评测运行 | 无（用户不要了） |
+| HF 缓存里的 `_trash_20261103`、`_trash_20261117`，公开的 RoboTwin 克隆 | 无 |
+| HF token、GitHub 登录、`~/wwq/.wandb_api_key`、Claude 登录 | 无（凭据；wandb key 应作废） |
+
+删除的配置，在别的机器上重建：
+
+- 登录：`hf auth login`（细粒度 token）、`gh auth login`；wandb key 放在训练脚本读取的文件里，不要进 shell 历史。
+- `~/wwq/.wandb-sync`：装了 `wandb` 的普通 Python venv，用来 `wandb sync` 离线运行：
+  `python -m venv ~/wwq/.wandb-sync && ~/wwq/.wandb-sync/bin/pip install wandb`。
+- `~/.bashrc` 里的别名：
+
+  ```bash
+  alias wwq='export CLAUDE_CONFIG_DIR=$HOME/.claude-wwq && conda activate lerobot-wwq && cd ~/wwq/lerobot'
+  ```
+
+- 桌面图标 "Claude (wwq)"：`~/.local/share/applications/claude-wwq.desktop`（`Exec=~/.local/bin/claude-wwq-gate`，
+  图标 `~/.local/share/icons/claude-wwq.svg`）。gate 先问"你是wwq吗！？"，再用 `CLAUDE_CONFIG_DIR=~/.claude-wwq`
+  启动桌面 app，启动前、退出后各同步一次两个 wwq 账号的会话列表：
+
+  ```bash
+  # claude-wwq-gate
+  if zenity --question --title="Claude (wwq)" --text="你是wwq吗！？" --ok-label="是" --cancel-label="不是"; then
+    ~/.local/bin/claude-wwq-sync-sessions
+    env CLAUDE_CONFIG_DIR=$HOME/.claude-wwq claude-desktop "$@"
+    ~/.local/bin/claude-wwq-sync-sessions
+  else
+    zenity --info --title="Claude (wwq)" --text="用右边的" --timeout=3
+  fi
+  # claude-wwq-sync-sessions：在 ~/.config/Claude/claude-code-sessions/<账号>/<org>/ 两个账号的文件夹之间
+  # 双向 rsync -au（软链接不行），再删掉有 deleted_<id> 标记的 local_<id>.json，免得一边删掉的会话从另一边回来。
+  ```
+
+- `~/.claude-wwq/settings.json`：模型 `opus[1m]`，插件 `ecc@ecc`（github `affaan-m/ECC`）和 `ponytail@ponytail`
+  （github `DietrichGebert/ponytail`），`ECC_DISABLED_HOOKS=post:bash:command-log-audit,post:bash:command-log-cost`，
+  `autoMemoryDirectory` = 项目记忆文件夹。完整文件在 `claude-wwq-full-20261202.tgz` 里。

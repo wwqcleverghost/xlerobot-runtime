@@ -17,7 +17,7 @@ English: [README.md](README.md)
 | 机器 | 做什么 | 代码目录 |
 |---|---|---|
 | 笔记本 | 写代码、处理数据、排训练；开 NUS VPN 后 ssh 到其他机器 | `~/xlerobot-runtime` |
-| 实验室电脑 | 录数据、真机评测、常驻网页工具（8770） | `~/wwq/lerobot` |
+| 实验室电脑 | 录数据、真机评测、常驻网页工具（8770） | `~/wwq/lerobot`：2026-12-02 已删除，见 [`../robot-deploy/`](../robot-deploy/README.zh.md) |
 | server1、server2 | 只跑训练 | `/media/data/wwq/xlerobot-runtime` |
 | server4、server6 | 只跑训练 | `~/wwq/xlerobot-runtime` |
 

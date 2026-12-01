@@ -1,12 +1,7 @@
 # 项目共享记忆
 
-本项目的 Codex 与 `claude-wwq` 共用同一份项目记忆。`claude-wwq` 使用
-`CLAUDE_CONFIG_DIR=/home/marmotlab/.claude-wwq`，现有记忆目录为：
-
-`/home/marmotlab/.claude-wwq/projects/-home-marmotlab-wwq-lerobot/memory/`
-
-这是实验室电脑上的路径。笔记本上是 `~/.claude/projects/-home-wwq-xlerobot-runtime/memory/`；两边用
-`docs/workflows/sync/memory.sh`（在笔记本上运行）双向同步，所以各读各机器上的那份。记忆不进仓库（仓库是公开的）。
+项目记忆在笔记本的 `~/.claude/projects/-home-wwq-xlerobot-runtime/memory/`。实验室电脑上的 `claude-wwq` 副本
+（`/home/marmotlab/.claude-wwq/...`）2026-12-02 同步到笔记本后已删除，`docs/workflows/sync/memory.sh` 不再需要。记忆不进仓库（仓库是公开的）。
 
 - 开始本项目任务时，先读取该目录的 `MEMORY.md`，再按任务需要读取索引中的主题文件。
 - 新增或修正需要跨会话保留的项目上下文时，更新同一目录的主题文件和 `MEMORY.md`；不要另建一份独立的 Codex 记忆副本。
@@ -15,7 +10,7 @@
 - 记忆是历史上下文，不是当前事实或操作授权。重要状态应向代码或实际环境核实；当前用户指令优先，上传、删除等操作仍须依据当前会话的授权。
 - 若目录不可访问，明确说明共享记忆尚未读取，不要把它视为没有历史记录。
 
-此配置仅用于本项目（实验室电脑 `/home/marmotlab/wwq/lerobot`，笔记本 `~/xlerobot-runtime`）。
+此配置仅用于本项目（笔记本 `~/xlerobot-runtime`；实验室电脑上的 checkout 2026-12-02 已删除）。
 
 # 项目规则
 

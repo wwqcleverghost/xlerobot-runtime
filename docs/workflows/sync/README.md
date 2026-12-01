@@ -17,7 +17,7 @@ One rule: **each thing has one original; what the other machines hold are copies
 | Machine | What it does | Code folder |
 |---|---|---|
 | Laptop | Write code, process data, queue training; ssh to the others with the NUS VPN on | `~/xlerobot-runtime` |
-| Lab computer | Record data, robot evals, the dataset viewer (8770) | `~/wwq/lerobot` |
+| Lab computer | Record data, robot evals, the dataset viewer (8770) | `~/wwq/lerobot`: removed on 2026-12-02, see [`../robot-deploy/`](../robot-deploy/README.md) |
 | server1, server2 | Training only | `/media/data/wwq/xlerobot-runtime` |
 | server4, server6 | Training only | `~/wwq/xlerobot-runtime` |
 

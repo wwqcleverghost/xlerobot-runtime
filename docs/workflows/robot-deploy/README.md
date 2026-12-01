@@ -79,3 +79,57 @@ Earlier sessions ran it with its log in `/tmp/xlerobot_host.log`. Check that it 
   `LeRobotDataset(repo_id, root=...)` (skip its video check) and call `_batch_save_episode_video(first, last + 1)`.
   A data parquet left without its footer can be rebuilt from the footer of a healthy file with the same columns:
   scan the page headers of the broken file and write a new footer (done for one run on 2026-12-02).
+
+## Removed from the lab PC on 2026-12-02
+
+Everything of wwq's on the lab PC was removed after it was on HF, on GitHub or in the takeaway archives (kept on the
+laptop in `~/wwq-takeaway`, not in this public repo). Kept on the lab PC: the conda env `lerobot-wwq`, the calibration
+folder, the udev rules, the laptop's key in `~/.ssh/authorized_keys`.
+
+| Removed | Backup |
+|---|---|
+| `~/wwq/lerobot` (this repo's checkout) | GitHub `main` |
+| Model copies in `outputs/hf_models/` | HF model repos (sha256 compared) |
+| Eval recordings in `outputs/eval/` and `~/.cache/huggingface/lerobot/wwqcleverghost/` | HF `eval-*` sets (file sizes compared); 11-20 / 12-01 runs merged into `eval-v6-flow_h16_s8_progself_rewind`, `eval-v9-flow_h16_s8_advback`, `eval-v6-flow_h16_s8_progdeltainc` with `dataset/episode_notes.csv` |
+| Training sets in the HF cache and `~/wwq/data/` | HF dataset repos; files that differ from HF (`episode_end.csv`, `stages_offline.csv`, the relabelled data of `v6-handover-curated-stagelabel` and `v8-handover2-stagelabel`) in `hf-cache-local-only.tgz` |
+| Other results in `outputs/` (v9 gate/offline, eval scores, stage checks, dataset viewer), the 11-03 v7 eval, logs, old scripts, vendor package `calib_param_xlerobot_xlr26009/` | `lab-outputs.tgz` |
+| Calibration and `~/.ssh/config` (originals kept) | `lab-calibration-and-ssh.tgz` |
+| Claude records: `~/.claude-wwq`, `~/.claude/projects/-home-marmotlab-wwq-lerobot`, the desktop app's session lists / scratch workspaces of the wwq accounts, `/tmp/claude-1000` task outputs | `claude-wwq-full-20261202.tgz` |
+| Codex sessions (deleted 2026-12-01) | `codex-sessions-2026-08_to_12.tar` |
+| Empty or failed eval runs that could not be repaired | none (the user did not want them) |
+| `_trash_20261103`, `_trash_20261117` in the HF cache, the public RoboTwin clone | none |
+| HF token, GitHub login, `~/wwq/.wandb_api_key`, Claude login | none (credentials; the wandb key should be revoked) |
+
+Configuration that was removed, to recreate it on another machine:
+
+- Logins: `hf auth login` (a fine-grained token), `gh auth login`; wandb key in a file read by the training scripts,
+  never in the shell history.
+- `~/wwq/.wandb-sync`: a plain Python venv with `wandb`, used to `wandb sync` offline runs:
+  `python -m venv ~/wwq/.wandb-sync && ~/wwq/.wandb-sync/bin/pip install wandb`.
+- Shell alias in `~/.bashrc`:
+
+  ```bash
+  alias wwq='export CLAUDE_CONFIG_DIR=$HOME/.claude-wwq && conda activate lerobot-wwq && cd ~/wwq/lerobot'
+  ```
+
+- Desktop icon "Claude (wwq)": `~/.local/share/applications/claude-wwq.desktop` (`Exec=~/.local/bin/claude-wwq-gate`,
+  icon `~/.local/share/icons/claude-wwq.svg`). The gate asks "你是wwq吗！？", then runs the desktop app with
+  `CLAUDE_CONFIG_DIR=~/.claude-wwq`, syncing the session lists of the two wwq accounts before and after:
+
+  ```bash
+  # claude-wwq-gate
+  if zenity --question --title="Claude (wwq)" --text="你是wwq吗！？" --ok-label="是" --cancel-label="不是"; then
+    ~/.local/bin/claude-wwq-sync-sessions
+    env CLAUDE_CONFIG_DIR=$HOME/.claude-wwq claude-desktop "$@"
+    ~/.local/bin/claude-wwq-sync-sessions
+  else
+    zenity --info --title="Claude (wwq)" --text="用右边的" --timeout=3
+  fi
+  # claude-wwq-sync-sessions: rsync -au both ways between the two accounts' folders in
+  # ~/.config/Claude/claude-code-sessions/<account>/<org>/ (a symlink does not work), then drop local_<id>.json
+  # where a deleted_<id> marker exists, so a session deleted on one side does not come back.
+  ```
+
+- `~/.claude-wwq/settings.json`: model `opus[1m]`, plugins `ecc@ecc` (github `affaan-m/ECC`) and `ponytail@ponytail`
+  (github `DietrichGebert/ponytail`), `ECC_DISABLED_HOOKS=post:bash:command-log-audit,post:bash:command-log-cost`,
+  `autoMemoryDirectory` = the project memory folder. The full file is in `claude-wwq-full-20261202.tgz`.
