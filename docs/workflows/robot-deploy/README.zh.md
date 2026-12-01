@@ -1,0 +1,78 @@
+# 机器人部署：实验室电脑 + Orin
+
+[English](README.md)
+
+截至 2026-12-01 真机评测是怎么跑的。2026-12-02 删除实验室电脑上 wwq 的文件之前记下。实验室电脑的部分是当天在机器上读到的；
+Orin 当天连不上（网线链路断开），所以 Orin 部分来自代码和之前的会话，标为**未重新核对**。
+
+## 机器
+
+| 机器 | 用途 | 登录 |
+|---|---|---|
+| 实验室电脑 `b2-unit-366` | Ubuntu，RTX 3080 Ti，31 GB 内存；跑策略和评测录制 | `marmotlab`（和实验室其他人共用） |
+| Orin NX | 装在机器人上；跑 `xlerobot_host`，驱动机械臂和相机 | `joyandai` |
+| 机器人 | XLeRobot `xlr26009`，两条 SO101 机械臂，头部相机 `head(RGDB)` + 两个腕部相机 | |
+
+评测用的机器人 id：`joyandai_xlerobot`（`--robot.id`）。
+
+## 实验室电脑
+
+- Python 环境：conda `lerobot-wwq`（Python 3.10.21，torch 2.8.0+cu128，CUDA 12.8），保留在实验室电脑上。
+  重建（未核对）：Python 3.10，torch 2.8.0 cu128，然后在本仓库里 `pip install -e .`。
+- 代码：本仓库（`main`）的 checkout。评测启动脚本是 [`start_hf_eval.sh`](start_hf_eval.sh)（原来放在被忽略的
+  `outputs/eval/` 里）；`REPO` 和 `PY` 可以用环境变量覆盖。
+- 标定（保留在实验室电脑上，不要删）：`~/.cache/huggingface/lerobot/calibration/`
+  - `robots/xlerobot/xlr26009.json`（也抄进了 `examples/xlerobot/xlerobot_fk.py`）
+  - `teleoperators/so101_leader/my_bi_so101_leader_{left,right}.json`（主臂；右臂 2026-10-20 恢复过）
+- udev 规则在 `/etc/udev/rules.d/`：`99-serial-devices.rules`、`99-usb-cameras.rules`（来自厂家包
+  `calib_param_xlerobot_xlr26009/` 的 `install_rules.sh`）。
+- 标定文件夹、`~/.ssh/config`、厂家包和启动脚本的副本在带走的压缩包里（`lab-calibration-and-ssh.tgz`、
+  `lab-outputs.tgz`），仓库是公开的，所以不放进仓库。
+
+## 到 Orin 的网络
+
+| 链路 | 实验室电脑这边 | Orin | ssh 别名 |
+|---|---|---|---|
+| 网线（评测用） | NetworkManager 连接 `orin-direct`，`enp5s0` 上 `192.168.5.1/24` | `192.168.5.11` | `OrinNX-wired` |
+| Wi-Fi | | `192.168.47.113` | `OrinNX`（2026-11-13 超时） |
+
+开着 Cisco VPN 时 IPv6 本地链路地址（`OrinNX-wired6`）不通（VPN 丢弃所有 IPv6），所以网线链路用 IPv4。
+
+## Orin（2026-12-02 未重新核对）
+
+在 Orin 上启动 host；它监听 5555（指令）和 5556（观测），持续 3600 秒
+（`XLerobotHostConfig.connection_time_s`）：
+
+```bash
+python -m lerobot.robots.xlerobot.xlerobot_host
+```
+
+之前的会话把日志写在 `/tmp/xlerobot_host.log`。检查是否在运行：`ssh OrinNX-wired 'pgrep -af xlerobot_host'`。
+
+## 跑一次评测
+
+1. 在实验室电脑上转发两个端口，单独开一个终端标签页（占用这个标签页的 app 一崩，隧道就断，评测会报
+   `Timeout waiting for LeKiwi Host`）：
+
+   ```bash
+   ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -L 5555:localhost:5555 -L 5556:localhost:5556 OrinNX-wired
+   ```
+
+2. 复位姿态从本地 HF 缓存里该模型的训练集读取（`HF_HUB_OFFLINE=1`），所以先下载那个训练集；用 `*-stagelabel`
+   数据集训练的模型还需要两路腕部相机（会打印 `Stage input on`）。
+3. 启动评测（交互式：在实验室电脑前放物体、按键、按 y/n）：
+
+   ```bash
+   ROBOT_IP=127.0.0.1 docs/workflows/robot-deploy/start_hf_eval.sh <model> --reset_dataset=wwqcleverghost/v6-handover-curated
+   ```
+
+   `NUM_EPISODES`、`RUN_NAME`、`RESUME_DIR`、`ENCODE_EVERY`、`STALL=...`（见 [v9](../v9/README.zh.md)）是环境变量。
+4. 把这次运行上传为 `eval-<模型名>`（[命名](../naming/README.zh.md)），再打分（[eval-scoring](../eval-scoring/README.zh.md)）。
+
+## 2026-12-01 的教训
+
+- 至少留约 10 GB 空间：试次先存成 PNG 图片，每 `ENCODE_EVERY` 个试次才编码成视频。磁盘满时图片和 parquet 文件被截断，
+  丢了两个试次。
+- 评测在编码前被中断，试次会停在 PNG：用 `LeRobotDataset(repo_id, root=...)` 打开数据集（跳过它的视频检查），
+  调用 `_batch_save_episode_video(first, last + 1)`。缺了 footer 的数据 parquet 可以用同样列的完好文件的 footer 重建：
+  扫描坏文件的页头，写一个新 footer（2026-12-02 对一次运行这样做过）。
