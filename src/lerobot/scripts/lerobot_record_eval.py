@@ -498,8 +498,11 @@ def record_loop(
             head = getattr(getattr(policy, "diffusion", None), "stage_head_pred", None)
             if memory:  # [eval] progress feedback: s is updated after the chunk's last action (ProgressMemory)
                 pred_now, prog_now = stage.update(policy, timestamp)
-                if prog_now >= 0.97:  # [eval] whole task 97% (stage 9/9) -> same as pressing Right arrow: end trial, arms reset
+                # [eval] whole task 97% (stage 9/9), or PROG_END (0..1, e.g. 0.43 = held up ~2 s after A抓住 on the
+                # cumprog labels) -> same as pressing Right arrow: end trial, arms reset
+                if prog_now >= float(os.environ.get("PROG_END", 0.97)):
                     events["exit_early"] = True
+                    events["prog_end_hit"] = True  # with PROG_END set: the trial's success label, no y/n
             elif head is not None:  # [eval] stagehead: its own stage guess (updated once per chunk) vs the rule's input
                 pred = int(head[0].argmax())
                 pred_now, prob_now = pred, float(head[0, pred])
@@ -593,7 +596,9 @@ def record_loop(
         sent_action = robot.send_action(robot_action_to_send)
         last_cmd = dict(sent_action if sent_action is not None else robot_action_to_send)
         if guard is not None and not human:
-            guard.observe(np.array([float(obs[k]) for k in guard_keys]), last_cmd, prog_now)
+            # the command as sent (plain floats): send_action's return has np.float32 values plus an "action" array,
+            # which a rewind would send back and json.dumps cannot encode
+            guard.observe(np.array([float(obs[k]) for k in guard_keys]), dict(robot_action_to_send), prog_now)
             frame_no = dataset.episode_buffer["size"] if dataset is not None else len(guard.states)
             if guard.check(frame_no) and guard.mode == "resample":
                 policy.reset()
@@ -713,12 +718,15 @@ class ProgressMemory:
 
 
 class StallGuard:
-    """[eval] STALL=<mode>:<seconds> (docs/workflows/v9, off by default). The trial counts as stalled when for <seconds> no
-    arm joint has left a STALL_BOX (3 deg) box and the model's own progress, when it has one, has not risen by 0.1 stage
-    (the A对位 hover). Then:
+    """[eval] STALL=<mode>[:<seconds>, default 4] (docs/workflows/v9, off by default). The trial counts as
+    stalled when for <seconds> no arm joint has left a STALL_BOX (3 deg) box and the model's own progress, when it
+    has one, has not risen by STALL_PROG_RISE (0.3) stage (the A对位 hover). Then:
       resample  replan from the current frame with fresh noise (policy reset);
-      rewind    first drive back along the commands sent before the stall began, STALL_REWIND_S (1.5) seconds of them in
-                reverse (back the way the arm came), then replan: retreat and re-align (Rewind-IL, arXiv 2604.16683);
+      rewind    first drive back along the commands sent, in reverse (back the way the arm came), at
+                STALL_REWIND_SPEED (3)x speed easing to 1x, then replan: retreat and re-align (Rewind-IL, arXiv
+                2604.16683). How far is set by progress, not time: back to the last frame whose progress was
+                STALL_RISE (1.0) stage below the stuck level (rising_anchor); commands that barely moved (< 0.5 deg,
+                the hover) are skipped. Models without progress: the STALL_REWIND_S (1.5) seconds before the stall;
       learned   (adv_back models) plan with the indicator "back" for STALL_REWIND_S seconds, then with "good" again: the
                 model's own learned retreat (reversed approaches in training);
       ask       ring and ask the operator to take over (Space, with --takeover=true): the robot asks for help when it is stuck
@@ -727,14 +735,33 @@ class StallGuard:
     stalls.csv (episode, frame, mode); rewind frames are recorded like policy frames."""
 
     def __init__(self, spec: str, fps: int):
-        mode, sec = spec.split(":")
+        mode, _, sec = spec.partition(":")
+        sec = sec or "4"  # bare STALL=rewind: 4 s, the v9 plan's setting
         assert mode in ("resample", "rewind", "learned", "ask"), f"STALL mode must be resample, rewind, learned or ask, got {mode}"
         self.mode, self.n, self.fps = mode, max(2, int(float(sec) * fps)), fps
         self.box = float(os.environ.get("STALL_BOX", 3.0))
         self.back = int(float(os.environ.get("STALL_REWIND_S", 1.5)) * fps)
         self.max = int(os.environ.get("STALL_MAX", 3))
+        self.speed = float(os.environ.get("STALL_REWIND_SPEED", 3.0))  # rewind: start x speed, eases to 1x
+        self.rise = float(os.environ.get("STALL_RISE", 1.0))  # rewind target: this many stages below the stuck level
+        self.rise_step = float(os.environ.get("STALL_RISE_STEP", 0.5))  # ... plus this for each earlier rewind in the trial
+        self.trigger = os.environ.get("STALL_TRIGGER", "still")  # still (arms in STALL_BOX, progress flat) | slope
+        assert self.trigger in ("still", "slope"), f"STALL_TRIGGER must be still or slope, got {self.trigger}"
+        self.slope_tol = float(os.environ.get("STALL_SLOPE_TOL", 0.02))
+        # still trigger: progress may rise this much (stages) in the window and still count as stuck; 0.1 was reset by
+        # the 22% <-> 24% jitter at the A对位/A抓住 boundary (2026-11-20: first rewind only at 22 s)
+        self.prog_rise = float(os.environ.get("STALL_PROG_RISE", 0.3))
+        self.anchor = os.environ.get("STALL_ANCHOR", "stage")  # stage (STALL_RISE) | rate (STALL_RATE held 1 s)
+        assert self.anchor in ("stage", "rate"), f"STALL_ANCHOR must be stage or rate, got {self.anchor}"
+        self.rate = float(os.environ.get("STALL_RATE", 0.003))  # stage per frame (0.09 stage/s at 30 fps)
+        self.hold = int(float(os.environ.get("STALL_HOLD_S", 1.5)) * fps)  # rate: how long the climb must last
+        self.extra = int(float(os.environ.get("STALL_EXTRA_S", 1.0)) * fps)  # rate: this much further back
         self.states, self.sent, self.prog, self.queue, self.log = [], [], [], [], []
         self.last = -10**9
+        # (target, end) of each rewind so far: the frames from its target forward to the stall and back again. Later
+        # rewinds skip them: after a rewind s is held at the stuck level, so they would otherwise replay that stretch
+        # (2026-11-20: 436 frames back and forth)
+        self.spans = []
         self.back_left = 0  # learned: policy frames still to plan with "back"
 
     def command(self) -> int:
@@ -748,22 +775,96 @@ class StallGuard:
         """per policy frame: the measured arm joints, the command sent, the model's progress (stage units / 9, nan: none)."""
         self.states.append(state)
         self.sent.append(sent)
+        if not np.isfinite(prog) and self.prog:  # rewind frames report no progress: the model's s is unchanged
+            prog = self.prog[-1]
         self.prog.append(prog)
+
+    def rising_anchor(self, t: int) -> int | None:
+        """rewind target for progress models: the last frame whose progress was STALL_RISE (1.0) stage below the
+        stuck level (median over the stall window): one whole stage back, e.g. stuck at the A对位/A抓住 boundary
+        (22%) -> where A对位 began (11%); 0.3 stage was only ~8 deg from the hover (2026-11-20). None: no progress,
+        or it never was that far below (stuck right at the start)."""
+        p = np.array(self.prog[:t], dtype=float)
+        if not np.isfinite(p[-self.n:]).all():
+            return None
+        v = self.unwalked(t)
+        a = self._anchor(p, t, v)
+        # nothing far enough back: at least as far as the earlier rewinds went
+        return a if a is not None or not self.spans else min(a for a, _ in self.spans)
+
+    def unwalked(self, t: int) -> np.ndarray:
+        """frames not inside an earlier rewind's span (see spans)."""
+        v = np.ones(t, bool)
+        for a, e in self.spans:
+            v[a:e] = False
+        return v
+
+    def _anchor(self, p: np.ndarray, t: int, v: np.ndarray) -> int | None:
+        if self.anchor == "rate":
+            # STALL_ANCHOR=rate: the last frame at which progress had been rising >= STALL_RATE stage per frame for
+            # exactly STALL_HOLD_S (1.5 s), i.e. 1.5 s into the last climb; 1 s / 0.01 went back only 2 deg, 3 s found none (derivative over 0.5 s: progself updates s once per chunk)
+            h = max(1, self.fps // 2)
+            ok = np.zeros(t, bool)
+            ok[h:] = np.isfinite(p[h:] - p[:-h]) & ((p[h:] - p[:-h]) * 9 / h >= self.rate)
+            ok &= v
+            run = 0
+            hit = None
+            for i in range(t):
+                run = run + 1 if ok[i] else 0
+                if run == self.hold:
+                    hit = i
+            # then STALL_EXTRA_S (1 s) further back (2026-11-20: the 1.5 s point alone lifted too little). Replayed on
+            # real stalls: 39-60 deg at the 1.5 s point, 122-136 deg with the extra 1 s (the A前往 approach is fast)
+            if hit is None:
+                return None
+            back = np.flatnonzero(v[:max(0, hit - self.extra) + 1])
+            return int(back[-1]) if len(back) else 0
+        rise = self.rise + self.rise_step * len(self.spans)  # 1, 1.5, 2 stages for the 1st, 2nd, 3rd rewind
+        below = np.nonzero(v & np.isfinite(p) & ((np.median(p[-self.n:]) - p) * 9 >= rise))[0]
+        return int(below[-1]) if len(below) else None
+
+    def slope_falling(self, t: int) -> bool:
+        """STALL_TRIGGER=slope: the slope of the line from the trial start to the current progress, k = p / time, has
+        fallen at every chunk step (8 frames) for the last <seconds>; a rise of up to STALL_SLOPE_TOL (2%) of k still
+        counts as falling (progress jitter). Offline on 59 progself trials (2026-11-20), 3 s: 23/23 failures caught
+        (median 6.8 s), 4/36 successes triggered before 43%; 4 s with no tolerance: 0/36, 15/23."""
+        p = np.array(self.prog[:t], dtype=float)
+        steps = range(t - 1, t - 1 - self.n, -8)
+        if t < 2 * self.fps or not np.isfinite(p[-self.n - 8:]).all() or p[-1] <= 0:
+            return False
+        k = lambda i: p[i] / ((i + 1) / self.fps)  # noqa: E731
+        return all(k(i) < k(i - 8) * (1 + self.slope_tol) for i in steps if i >= 8)
 
     def check(self, frame: int) -> bool:
         """True when it fires now (then `queue` holds the rewind commands, empty for resample)."""
         t = len(self.states)
         if self.queue or self.back_left or t < self.n or len(self.log) >= self.max or t - self.last < self.n:
             return False
-        w = np.stack(self.states[-self.n:])
-        if (w.max(0) - w.min(0)).max() >= self.box:
-            return False
-        p = np.array(self.prog[-self.n:])
-        if np.isfinite(p).all() and (p.max() - p[0]) * 9 >= 0.1:
-            return False
+        if self.trigger == "slope":
+            if not self.slope_falling(t):
+                return False
+        else:
+            w = np.stack(self.states[-self.n:])
+            if (w.max(0) - w.min(0)).max() >= self.box:
+                return False
+            p = np.array(self.prog[-self.n:])
+            if np.isfinite(p).all() and (p.max() - p[0]) * 9 >= self.prog_rise:
+                return False
         onset = t - self.n
         if self.mode == "rewind":
-            self.queue = [c for c in self.sent[max(0, onset - self.back):onset][::-1] if c is not None]
+            anchor, v = self.rising_anchor(t), self.unwalked(t)
+            if anchor is None:  # no progress output (or no such climb): the fixed STALL_REWIND_S before the stall
+                if np.isfinite(self.prog[-1]):
+                    print("[stall] no progress anchor: back STALL_REWIND_S before the stall", flush=True)
+                anchor, t_end = max(0, onset - self.back), onset
+            else:  # progress models: back to where progress was still rising, however long ago that was
+                t_end = t
+                print(f"[stall] back to frame {anchor - t:+d}, progress {self.prog[anchor]:.0%} "
+                      f"(stuck at {np.median(self.prog[-self.n:]):.0%}, rewind {len(self.spans) + 1})", flush=True)
+            path = [self.sent[i] for i in range(t_end - 1, anchor - 1, -1) if v[i] and self.sent[i] is not None]
+            path = moving(path, 0.5)
+            self.queue = [path[i] for i in fast_to_slow(len(path), self.speed)]
+            self.spans.append((anchor, t + len(self.queue)))
         if self.mode == "learned":
             self.back_left = self.back
         self.last = t
@@ -772,6 +873,29 @@ class StallGuard:
         if self.mode == "ask":
             print("\a[stall] STUCK: press Space to take over with the leader arm, Space again to hand back", flush=True)
         return True
+
+
+def moving(cmds: list[dict], eps: float) -> list[dict]:
+    """[eval] Drop commands whose arm joints (*.pos) all stay within eps deg of the last kept one (a hover)."""
+    out = []
+    for c in cmds:
+        if out and max((abs(float(c[k]) - float(out[-1][k])) for k in c if k.endswith(".pos")), default=0) < eps:
+            continue
+        out.append(c)
+    return out
+
+
+def fast_to_slow(n: int, v0: float) -> list[int]:
+    """[eval] Indices into an n-frame rewind path played at v0x speed at the start, easing linearly to 1x at the
+    end (one command per frame, so faster = skipping commands); always ends on the last frame (where the approach
+    was)."""
+    i, idx = 0.0, []
+    while i < n:
+        idx.append(int(i))
+        i += v0 + (1 - v0) * i / n
+    if idx and idx[-1] != n - 1:
+        idx.append(n - 1)
+    return idx
 
 
 def save_stall_log(root: Path, episode_index: int, log: list) -> None:
@@ -1224,12 +1348,19 @@ def record(cfg: RecordConfig) -> LeRobotDataset:
                     if events["rerecord_episode"]:
                         log_say("Re-record episode", cfg.play_sounds)
                         events["rerecord_episode"] = False
+                        events.pop("prog_end_hit", None)
                         dataset.clear_episode_buffer()
                         flush_stdin()
                         input("Put the object back, then press Enter to re-run the episode: ")
                         events["exit_early"] = False
                         continue
-                    success = ask_success()
+                    if os.environ.get("PROG_END"):  # [eval] success = progress reached PROG_END (grasp test), no y/n
+                        success = events.pop("prog_end_hit", False)
+                        flush_stdin()
+                        input(f"{'Reached' if success else 'Did not reach'} PROG_END -> {'success' if success else 'failure'}. "
+                              "Put the object back, then press Enter for the next trial: ")
+                    else:
+                        success = ask_success()
                     events["exit_early"] = False  # ignore -> presses made while answering
                     episode_index = dataset.num_episodes
                     save_evaluation_episode(dataset, success, cfg.policy.pretrained_path)

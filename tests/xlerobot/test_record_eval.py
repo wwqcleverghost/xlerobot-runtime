@@ -361,3 +361,90 @@ class StageInputTests(unittest.TestCase):
         out = stage({**joints, **cams}, None)
         self.assertEqual(out.shape, (9,))
         self.assertEqual(out.argmax(), 0)  # nothing happened yet: A前往
+
+
+class StallGuardTests(unittest.TestCase):
+    def test_bare_mode_defaults_to_4_seconds(self):
+        self.assertEqual(evaluation.StallGuard("rewind", 30).n, 120)
+        self.assertEqual(evaluation.StallGuard("rewind:2", 30).n, 60)
+
+    def test_rewind_runs_fast_then_eases_to_1x(self):
+        idx = evaluation.fast_to_slow(45, 3.0)
+        steps = np.diff(idx)
+        self.assertEqual((idx[0], idx[-1]), (0, 44))
+        self.assertGreaterEqual(steps[0], 3)
+        self.assertEqual(steps[-1], 1)
+        self.assertTrue((steps[:-1] >= steps[1:] - 1).all())  # never speeds up again (int rounding aside)
+        self.assertEqual(evaluation.fast_to_slow(10, 1.0), list(range(10)))
+
+    def test_rewind_goes_back_to_where_progress_was_rising(self):
+        g = evaluation.StallGuard("rewind:1", 10)  # 10 fps, stalled after 1 s still
+        # 0-49: approach, joint 0..49 deg, progress 0 -> 0.2; 50-119: hover at 50 deg creeping 0.02 deg/frame
+        # (time-based onset would sit inside the hover); progress flat at 0.2 from frame 50
+        for i in range(120):
+            q = float(i) if i < 50 else 50 + 0.02 * (i - 50)
+            g.observe(np.array([q, 0.0]), {"a.pos": q, "b.pos": 0.0}, min(i, 50) / 250)
+        self.assertTrue(g.check(120))
+        target = (0.2 - 1.0 / 9) * 250  # last frame 1 stage below the stuck level: frame 22
+        self.assertAlmostEqual(g.queue[-1]["a.pos"], int(target), delta=1)
+        self.assertLess(len(g.queue), 30)  # the 70 hover frames are skipped, not replayed
+        self.assertGreater(g.queue[0]["a.pos"], 49)  # starts where the arm is
+        no_prog = evaluation.StallGuard("rewind:1", 10)
+        for i in range(30):
+            no_prog.observe(np.array([0.0]), {"a.pos": float(i < 10) * i}, float("nan"))
+        self.assertTrue(no_prog.check(30))  # no progress: the fixed STALL_REWIND_S (1.5 s) before the stall
+
+    def test_rate_anchor_is_where_progress_rose_steadily_for_a_second(self):
+        env = {"STALL_ANCHOR": "rate", "STALL_RATE": "0.01", "STALL_HOLD_S": "1", "STALL_EXTRA_S": "0.2"}
+        with patch.dict("os.environ", env):
+            g = evaluation.StallGuard("rewind:1", 10)
+        # progress +0.02 stage/frame for frames 0-39, +0.005 (too slow) for 40-59, then flat; arm still from 60
+        p = np.r_[np.arange(40) * 0.02, 0.8 + np.arange(20) * 0.005, np.full(40, 0.9)] / 9
+        for i in range(100):
+            q = float(min(i, 60))
+            g.observe(np.array([q]), {"a.pos": q}, p[i])
+        # the fast climb (rate from frame 5 on) has lasted 1 s (10 frames) at frame 14; STALL_EXTRA_S 0.2 s further back
+        self.assertEqual(g.rising_anchor(100), 12)
+        self.assertTrue(g.check(100))
+        self.assertAlmostEqual(g.queue[-1]["a.pos"], 12, delta=1)
+
+    def test_slope_trigger_fires_once_progress_per_second_keeps_falling(self):
+        with patch.dict("os.environ", {"STALL_TRIGGER": "slope", "STALL_SLOPE_TOL": "0"}):
+            g = evaluation.StallGuard("rewind:1", 30)
+        for i in range(150):  # steady climb for 3 s (slope constant: no trigger), then flat (slope falls)
+            g.observe(np.array([float(i)]), {"a.pos": float(i)}, min(i, 90) / 900)
+            fired = g.check(i)
+            if i < 100:  # never while climbing (slope steady), only after ~1 s of flat progress
+                self.assertFalse(fired, i)
+            if fired:
+                break
+        self.assertTrue(fired)
+        self.assertLess(i, 125)
+
+    def test_second_rewind_does_not_replay_the_first(self):
+        g = evaluation.StallGuard("rewind:1", 10)
+        q, i = 0.0, 0
+        def step(dq, prog):
+            nonlocal q, i
+            q += dq
+            g.observe(np.array([q]), {"a.pos": q}, prog)
+            fired = g.check(i)
+            i += 1
+            return fired
+        for _ in range(40):  # approach: progress 0 -> 0.2 stage... in units /9
+            step(1.0, min(i, 40) / 200)
+        while not step(0.0, 0.2):  # hover until the first trigger
+            pass
+        first = len(g.queue)
+        while g.queue:  # play the rewind (one command per frame), progress held
+            q = g.queue.pop(0)["a.pos"]
+            step(0.0, 0.2)
+        for _ in range(20):  # re-approach, progress stays at the stuck level (s is not reset)
+            step(1.0, 0.2)
+        while not step(0.0, 0.2):
+            pass
+        pos = [c["a.pos"] for c in g.queue]
+        self.assertTrue(all(x >= y for x, y in zip(pos, pos[1:])))  # only backwards: the first rewind is not replayed
+        # 2nd rewind: 1.5 stages below the stuck 1.8 -> progress 0.3 stage = frame 6 (a.pos 7), past the 1st target
+        self.assertAlmostEqual(pos[-1], 7, delta=1)
+        self.assertGreater(first, 0)

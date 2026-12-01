@@ -309,7 +309,9 @@ B抓着 0.67、B放下 0.64、复位 0.52。每条录像平均权重的中位数
 阶段一致率：第 8 步 0.44 / 0.55，第 9 步 0.66 / 0.80；progself 0.95 / 0.93，progdelta 0.84 / 0.84）。
 结果截到 0..1；启动时打印 `Progress memory on: ...`，运行时每变化 0.1 个阶段打印一行 `[mem]`。不加去抖，也不在完成后锁定；
 人工接管期间 s 不变。`stages.csv` 里这类模型的 `rule` = −1，`pred` = s 对应的阶段，`progress` = sum(s) / 9。
-用法和其他模型一样：`outputs/eval/start_hf_eval.sh <模型名>`。
+用法和其他模型一样：`outputs/eval/start_hf_eval.sh <模型名>`。s ≥ 97%（9/9）时自动结束本次试次并复位，等同按右方向键；
+只测抓取时设 `PROG_END=0.43`（cumprog 标签上 A抓住 结束后 2 秒的中位进度 3.84 / 9，58 个示范；1 秒 37%，3 秒 48%）。
+设了 `PROG_END` 时不再问 y/n：到达 `PROG_END` 记为成功，否则记为失败，每个试次后只按 Enter 继续。
 
 s2（2026-11-13 接上，只支持 `self` 模式）：启动前设环境变量 `PROGRESS_S2=head`（模型自带的检查分支）或
 `PROGRESS_S2=<估计器目录>`（如 `outputs/hf_models/v6-progcheck_mix35`）。每次规划新一段前，用新观测、上一段规划时的 s 和它预测的

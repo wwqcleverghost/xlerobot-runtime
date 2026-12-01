@@ -337,7 +337,10 @@ weights, demo frames, s closed loop, stage agreement: step 8 0.44 / 0.55, step 9
 0.84 / 0.84). Startup prints
 `Progress memory on: ...` and a `[mem]` line follows every 0.1 stage of change. No debounce and no lock after completion; s stays
 as it is during a human takeover. In `stages.csv` these models have `rule` = −1, `pred` = the stage of s, `progress` = sum(s) / 9.
-Run it like any other model: `outputs/eval/start_hf_eval.sh <model name>`.
+Run it like any other model: `outputs/eval/start_hf_eval.sh <model name>`. At s ≥ 97% (9/9) the trial ends and the arms
+reset, like the Right arrow; to test only the grasp set `PROG_END=0.43` (median progress 2 s after A抓住 ends on the cumprog
+labels, 3.84 / 9, 58 demos; 1 s 37%, 3 s 48%).
+With `PROG_END` set there is no y/n: reaching `PROG_END` is logged as success, anything else as failure; press Enter after each trial.
 
 s2 (wired 2026-11-13, `self` mode only): set the environment variable `PROGRESS_S2=head` (the model's own check head) or
 `PROGRESS_S2=<estimator dir>` (e.g. `outputs/hf_models/v6-progcheck_mix35`) before starting. Before every new plan, s2 is computed

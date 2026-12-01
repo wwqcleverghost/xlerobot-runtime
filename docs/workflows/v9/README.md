@@ -37,7 +37,7 @@ model's own progress can pick among sampled chunks, and a stall guard can retrea
 | Re-label the eval trials (DAgger-like), then RA-BC | π\*0.6 RECAP (value = steps to go, failures very negative), SARM RA-BC | advantage per frame = progress gained within 1 s vs the demos' pace; `v9...rabc` = RA-BC on the honest progress |
 | Learn the progress of failures without their actions | AFIL, CCDP (failures as negative guidance) | `v9...negmask`: joint loss masked on bad rollout frames, progress dims still learned |
 | Progress sign should control the action | RECAP / CFGRL (advantage-conditioned policy + classifier-free guidance) | `v9...adv`: indicator good / bad as input, dropped 30%; sampling `v_none + w (v_good − v_none)` |
-| A supervisor that notices the stall and goes back to re-align | Sentinel (task-progression failures), Rewind-IL (detect, respawn to a checkpoint), RaC (recover then correct) | `STALL=rewind:<s>`: after <s> s without motion or progress, replay the commands before the stall backwards, then replan |
+| A supervisor that notices the stall and goes back to re-align | Sentinel (task-progression failures), Rewind-IL (detect, respawn to a checkpoint), RaC (recover then correct) | `STALL=rewind:<s>`: after <s> s without motion or progress, replay the commands backwards to where progress was still rising, then replan |
 | Resampling gets it through | V-GPS, RoboMonkey (sample several, pick with a verifier) | `--policy.best_of_n=N`: keep the chunk whose own predicted progress gains most |
 
 Learned retreat (`advback`): every demo's approach (A前往 + A对位) played backwards, from the pre-grasp pose to the start, is an
@@ -102,8 +102,21 @@ Reference: `v6-flow_h16_s8` (same demos, no rollouts, no progress).
 - `--policy.adv_guidance=<w>` (adv models): 1 = conditioned on good; 1.5–3 pushes further from what bad chunks did.
 - `--policy.best_of_n=<N>` (any model with progress dims, v6 progress models too): N samples per plan, keep the best by its own
   predicted progress gain.
-- `STALL=resample:<s>` / `STALL=rewind:<s>` (environment variable, any model) / `STALL=learned:<s>` (advback): see `StallGuard`. `STALL_BOX` (3°),
-  `STALL_REWIND_S` (1.5 s), `STALL_MAX` (3) adjust it; triggers are listed in `stalls.csv` of the eval recording.
+- `STALL=resample:<s>` / `STALL=rewind:<s>` (environment variable, any model) / `STALL=learned:<s>` (advback); without seconds the default is 4 s: see `StallGuard`. `STALL_BOX` (3°),
+  `STALL_REWIND_S` (1.5 s), `STALL_REWIND_SPEED` (rewind starts at 3x, easing linearly to 1x), `STALL_MAX` (3) adjust it; triggers are listed in `stalls.csv` of the eval recording.
+  For models with progress, how far rewind goes is set by progress, not time: back to the last frame whose progress was `STALL_RISE`
+  (1 stage) below the stuck level, e.g. stuck at the A对位/A抓住 boundary (22%) -> back to where A对位 began (11%); commands that barely moved (< 0.5°, the hover) are skipped.
+  Only models without progress use `STALL_REWIND_S`.
+  `STALL_ANCHOR=rate`: back instead to the last point where progress had risen at least `STALL_RATE` (0.003 stage per frame, over 0.5 s)
+  for a full `STALL_HOLD_S` (1.5 s), then `STALL_EXTRA_S` (1 s) further back, else `STALL_REWIND_S`. Replayed offline on real trials (2026-11-20): 1 s / 0.01 went back only 2° in
+  trial 4, 3 s found none, 1.5 s / 0.003 found 2 of 3 (back 39–60°). One stage back (33–40°) stays the default.
+  In the stall test progress may rise `STALL_PROG_RISE` (0.3 stage; 0.1 was reset by the 22% <-> 24% jitter at the A对位/A抓住
+  boundary, delaying the first rewind to 22 s on 2026-11-20). Each further stall in a trial goes `STALL_RISE_STEP` (0.5 stage) further
+  back: 1, 1.5, 2 stages for the 1st, 2nd, 3rd rewind. The stretch an earlier rewind already covered (target to stall and back) is
+  skipped, not replayed (otherwise the earlier rewind and re-approach were replayed, once 436 frames).
+  `STALL_TRIGGER=slope`: the stall test becomes "the slope of the line from the trial start to the current progress (progress / time)
+  fell at every chunk for <s> s" (a rise of up to `STALL_SLOPE_TOL`, 2%, still counts). Offline on 59 progself trials (2026-11-20):
+  3 s caught 23/23 failures (median 6.8 s) and fired in 4/36 successes before 43%; 4 s with no tolerance: 0/36, 15/23.
 - v9 models print `[v9] progress` and log it in `stages.csv` (pred = stage, progress = v / 9).
 
 ## Gates before the robot
@@ -139,6 +152,11 @@ Reference (v6 models, 2026-11-20, held-out stall frames: 128 frames of 16 failed
 The progdelta coupling between its progress dims and closing (corr −0.36 on its own eval's stalls) does not hold on these held-out
 stalls (−0.006): best-of-N with the v6 models is not expected to help much. G1 needs an indicator effect of about 3 × 0.3 ≈ 1 deg.
 v9 gate results follow at the 20K / 60K / 140K checkpoints.
+
+At least one of 16 samples closing (2026-11-20, progself, the same 128 stuck frames, `offline_v9.py --device cpu`): only 13% of
+frames (not the 69% a uniform 7% would give). Closing is concentrated in 2 trials (100% and 88% of their frames), 2 more at 12%; in
+12 of 16 trials no sample closes at any stuck frame. So "sample more when stuck and pick the one unlike the failure" cannot help most
+stalls: the action distribution there has no closing in it; only changing the state (rewind) or the training (v9) can.
 
 ## Related work
 

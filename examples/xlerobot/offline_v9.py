@@ -88,8 +88,10 @@ def main():
     ap.add_argument("--every", type=int, default=20, help="progress frames: every n-th frame of each held-out trial")
     ap.add_argument("--v9", default=str(Path(HF_LEROBOT_HOME) / "wwqcleverghost/v9-handover-curated-rollouts"))
     ap.add_argument("--out", default="outputs/v9/offline.csv")
+    ap.add_argument("--device", default="cuda", help="cpu: next to a robot eval on the same GPU")
+    ap.add_argument("--batch", type=int, default=8, help="frames per forward pass (x n samples); 8 needs more than 12 GB (24 GB GPU), 4 fits in 12 GB")
     args = ap.parse_args()
-    dev = torch.device("cuda")
+    dev = torch.device(args.device)
     lab = np.load(Path(args.v9) / "v9_labels_holdout.npz")
     trials = sorted({tuple(k.split("|")[:2]) for k in lab.files if k.count("|") == 2})
     rng = np.random.default_rng(0)
@@ -127,8 +129,8 @@ def main():
             if g is not None:
                 pol.config.adv_guidance = g
             label = Path(name).name + ("" if g is None else f"@w{g:g}")
-            for i in range(0, len(picks), 8):
-                chunk = picks[i:i + 8]
+            for i in range(0, len(picks), args.batch):
+                chunk = picks[i:i + args.batch]
                 items = [cache.setdefault(p[:3], item(*p[:3])) for p in chunk]
                 vl = np.array([lab[f"{ds}|{ep}|v"][f] for ds, ep, f, _ in chunk])
                 joints, now, nxt = sample(pol, pre, post, items, vl, args.n, dev)
@@ -142,7 +144,7 @@ def main():
                                      adv=int(lab[f"{ds}|{ep}|adv"][f]), close=float(close.mean()), any_close=bool(close.any()),
                                      best_close=bool(close[best]), prog=float(np.nanmean(now[j])) if np.isfinite(now[j]).any() else np.nan,
                                      gain=float(np.nanmean(gain)) if np.isfinite(gain).any() else np.nan))
-                if i % 800 == 0:
+                if i % (100 * args.batch) == 0:
                     print(label, i, "/", len(picks), flush=True)
         del pol
         torch.cuda.empty_cache()
