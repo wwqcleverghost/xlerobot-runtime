@@ -11,7 +11,7 @@ arm's release; the human reference is measured the same way.
 - Old = the dataset viewer's last cached score under the 5-stage rule (git b9c9af96 and earlier). New = git e14568f8.
 - Scored copies: v2–v5 evals on the laptop, v6 / v8 and `v4-flow_h16_s8` on the lab PC (their HF revisions are in
   [`../models.csv`](../models.csv)). A local copy can carry label edits that are not on HF: `v4-react_h32_k8_s4` is 6/10
-  locally (ep8 relabelled a failure) and 7/10 on HF.
+  locally (ep8 relabelled a failure) and 7/10 on HF (uploaded 2026-12-03, HF is 6/10 too, revision `2bfd7043`).
 - Not scored: `eval-v2-diffusion` (local data files incomplete), `eval-v2-records_20261006` (no success labels).
 - `progself_s2head` and `progself_s2mix35` had no old score (their evals were not in the viewer before).
 

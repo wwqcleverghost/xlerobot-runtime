@@ -9,7 +9,7 @@ English: [scoring_9stage_2026-11-14.md](scoring_9stage_2026-11-14.md)
 
 - 旧 = 数据集网页工具在 5 阶段规则下最后一次缓存的分数（git b9c9af96 及之前）。新 = git e14568f8。
 - 算分用的副本：v2–v5 的评测在笔记本上，v6、v8 和 `v4-flow_h16_s8` 在实验室电脑上（HF revision 见
-  [`../models.csv`](../models.csv)）。本地副本可能有没上传到 HF 的标签修改：`v4-react_h32_k8_s4` 本地是 6/10（ep8 改标为失败），HF 上是 7/10。
+  [`../models.csv`](../models.csv)）。本地副本可能有没上传到 HF 的标签修改：`v4-react_h32_k8_s4` 本地是 6/10（ep8 改标为失败），HF 上是 7/10（2026-12-03 已上传，HF 也是 6/10，revision `2bfd7043`）。
 - 没算：`eval-v2-diffusion`（本地数据文件不完整）、`eval-v2-records_20261006`（没有成功标签）。
 - `progself_s2head` 和 `progself_s2mix35` 没有旧分数（之前不在网页工具里）。
 
