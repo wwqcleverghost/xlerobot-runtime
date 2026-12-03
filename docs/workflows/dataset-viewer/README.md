@@ -285,6 +285,13 @@ review page, an eval to its eval scores page; grey means that data is not on thi
 training set; click a header to sort (the eval column by the success rate of the first eval). The table itself is regenerated from HF
 with `python docs/workflows/sync/models.py`, the note columns are typed, see [`../sync/`](../sync/README.md); the page never changes it.
 
+**Batches** above it are your notes: what each batch of trained models did, why it was changed that way, and the result, kept in git in
+`docs/model_batches.csv` (`batch` / `what` / `why` / `result` each have a `_zh` and an `_en` column; `dates` and `models` are shared).
+Click a cell to edit it; it is saved when it loses focus (Tab moves to the next cell). "新增一批" in the toolbar adds a row; a row whose
+cells are all emptied is removed. The page edits the Chinese only; editing a Chinese cell empties its English twin and the panel tag shows
+"英文待补 N 格" (English missing) until a person or agent fills it in. The batch dropdown in the toolbar limits the model table to the
+models in that batch's models cell (space-separated model names).
+
 ## Auto stage labels (top bar "阶段")
 
 A select in the top bar draws per-frame task stages as a colored band above every set of joint curves (review cards and the episode
@@ -303,7 +310,7 @@ Note: the stage the robot computes live in eval has no hand edits (see "Hand cor
 ## Files
 
 - `server.py`: server and JSON API (`/api/datasets`, `episodes`, `curves`, `stages`, `stageview`, `stage_rules`, `frame`, `review`, `review/edit`, `label`, `rebuild`, `builds`,
-  `quality`, `eval`, `history`, `models`, `curate/*`, plus `/video`). `python server.py` runs its self-check first.
+  `quality`, `eval`, `history`, `models`, `model_batches`, `curate/*`, plus `/video`). `python server.py` runs its self-check first.
 - `index.html`: top bar and styles; `app.js`: the six pages (old `#curate` links open the training-set quality page).
 - `curate.py`: curate metrics, conditions and command line; `presets/`: curate presets (in git).
 - Generated at run time (not in git): `outputs/dataset_viewer/` (still and score caches, spec backups, build records and logs).

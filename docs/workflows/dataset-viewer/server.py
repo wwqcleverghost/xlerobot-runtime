@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -317,6 +318,33 @@ def set_stage_edit(ds_id, ep, stage, start):
             del d[key]
         write_json(stage_labels.EDITS, d)
     return stages(ds_id, ep, "fine9")
+
+
+BATCHES = REPO / "docs/model_batches.csv"  # the user's notes: why each batch of models was trained (bilingual, in git)
+BATCH_ZH = ["batch_zh", "dates", "models", "what_zh", "why_zh", "result_zh"]  # what the page edits; *_en are written by hand
+
+
+def read_batches():
+    return pd.read_csv(BATCHES, dtype=str, keep_default_na=False)
+
+
+def edit_batch(i, col, text):
+    """One cell of docs/model_batches.csv; i = None adds an empty row. Editing a _zh cell empties its _en twin, so a stale
+    translation shows as missing instead of wrong; a row whose page columns are all empty is removed."""
+    with lock:
+        d = read_batches()
+        if i is None:
+            d.loc[len(d)] = ""
+        else:
+            assert col in BATCH_ZH and 0 <= i < len(d), (col, i)
+            text = text.strip()
+            if d.at[i, col] != text and col.endswith("_zh"):
+                d.at[i, col.replace("_zh", "_en")] = ""
+            d.at[i, col] = text
+            if not "".join(d.loc[i, BATCH_ZH]):
+                d = d.drop(index=i)
+        d.to_csv(BATCHES, index=False, lineterminator="\n")
+    return dict(rows=read_batches().to_dict("records"))
 
 
 def decode_frame(ds_id, cam, ep, f):
@@ -979,6 +1007,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/history": lambda: history(q["kind"]),
             # the model table docs/models.csv (docs/workflows/sync/models.py), as it is
             "/api/models": lambda: dict(rows=pd.read_csv(REPO / "docs/models.csv", dtype=str, keep_default_na=False).to_dict("records")),
+            "/api/model_batches": lambda: dict(rows=read_batches().to_dict("records")),
             "/api/curate/presets": lambda: dict(presets=curate.presets(), rules=curate.RULES, default=curate.DEFAULT),
         }
         if u.path in routes:
@@ -995,6 +1024,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/rebuild": lambda: rebuild(b["spec"], b["rule"], b["dsts"], b.get("overwrite", False), b.get("arm_only", False)),
             "/api/spec/new": lambda: new_spec(b["dst"], b["id"]),
             "/api/spec/saveas": lambda: save_as(b["spec"], b["dst"]),
+            "/api/model_batches": lambda: edit_batch(b.get("i"), b.get("col"), b.get("text", "")),
             "/api/curate/run": lambda: curate_run(b["ids"], b["preset"]),
             "/api/curate/spec": lambda: dict(name=curate_spec(b["ids"], b["preset"], b["name"], b.get("preset_name", ""))),
             "/api/curate/preset": lambda: save_preset(b["name"], b["preset"]),
@@ -1056,6 +1086,20 @@ def selfcheck():
     assert version("v6-handover-curated") == 6 and version("v10-x") == 10 and version("handover2") == 0
     assert version("eval-v4-flow_h16_s8") == 4 and version("scores-v4-v5") == 0
     stage_labels.selfcheck()
+    global BATCHES  # edit_batch on a scratch copy: editing _zh empties _en, an emptied row goes, a new row is added
+    keep, BATCHES = BATCHES, Path(tempfile.mkdtemp()) / "b.csv"
+    try:
+        cols = ["batch_zh", "batch_en", "dates", "models", "what_zh", "why_zh", "result_zh", "what_en", "why_en", "result_en"]
+        pd.DataFrame([dict.fromkeys(cols, "x")]).to_csv(BATCHES, index=False)
+        r = edit_batch(0, "why_zh", " y ")["rows"][0]
+        assert r["why_zh"] == "y" and r["why_en"] == "" and r["what_en"] == "x", r
+        assert len(edit_batch(None, None, "")["rows"]) == 2
+        for c in BATCH_ZH:
+            rows = edit_batch(0, c, "")["rows"]
+        assert len(rows) == 1 and rows[0]["batch_zh"] == "", rows
+    finally:
+        shutil.rmtree(BATCHES.parent)
+        BATCHES = keep
 
 
 if __name__ == "__main__":

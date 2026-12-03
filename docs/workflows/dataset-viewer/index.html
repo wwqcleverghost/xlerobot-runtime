@@ -79,6 +79,9 @@ table{border-collapse:collapse;background:var(--card);font-variant-numeric:tabul
 th,td{padding:3px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap} th{background:var(--card);cursor:pointer;font-weight:600}
 td:first-child,th:first-child{text-align:left} .models td,.models th{text-align:left;vertical-align:top} .models td:nth-child(2){white-space:normal;min-width:260px}
 tr.click{cursor:pointer} tr.click:hover td{background:var(--soft)}
+/* model page notes: editable cells (docs/model_batches.csv) */
+.batches td{white-space:normal} .batches td:nth-child(-n+2){white-space:nowrap} .batches td:nth-child(n+4){min-width:220px} .batches td:nth-child(3){min-width:190px;font-size:12px;color:var(--mute)}
+.ed{min-height:1.4em;border-radius:4px;padding:1px 3px} .ed:hover{background:var(--soft)} .ed:focus{outline:2px solid var(--line);background:var(--card)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;overflow:auto}
 /* left-aligned cells whose colour squares line up (eval page) */
 .lc{text-align:left} th[data-k="top"],th[data-k="tl"],th[data-k="stages"]{text-align:left}

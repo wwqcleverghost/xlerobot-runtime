@@ -53,6 +53,8 @@ const HELP = {
     ...SCORE_HELP,
   ],
   models: [
+    ['每批模型', '你的笔记，存在 git 里的 docs/model_batches.csv。点格子直接改，离开格子就保存；"新增一批"加一行，一行全部清空就删掉。改了中文，这一格的英文会清空，等人补（"英文待补"）。'],
+    ['批次', '工具栏选一批，模型总表只显示它"模型"格里的那些。'],
     ['来源', 'docs/models.csv，一行一个 HF 上的模型。用 python docs/workflows/sync/models.py 从 HF 重新生成；说明列手写。网页不改它。'],
     ['评测', '成功数 / 试次数。总分和阶段漏斗来自这台机器上的 eval-<模型>。'],
     ['灰色', '这台机器上没有这份数据。'],
@@ -1707,17 +1709,49 @@ async function pageStage(q, view, tools) {
 // ---------- models: docs/models.csv (docs/workflows/sync/models.py), one row per model on HF ----------
 // What it is, what trained it, its evals. A training set / eval that is on this machine links to its page; the rest is grey.
 async function pageModels(q, view, tools) {
-  const {rows} = await api('/api/models');
+  const [{rows}, B] = await Promise.all([api('/api/models'), api('/api/model_batches')]);
   let E = {};  // eval id -> its history row (total, stages), for the evals that are on this machine
-  tools.innerHTML = '<input id="mq" placeholder="筛选：名字、说明、训练集" style="width:220px">';
-  view.innerHTML = `<div class="panel models" id="hist"><h3>模型总表${facts([[rows.length + ' 个']])}</h3><div class="tb"></div></div>`;
+  tools.innerHTML = '<select id="mb"></select> <input id="mq" placeholder="筛选：名字、说明、训练集" style="width:220px"> <button id="badd">新增一批</button>';
+  view.innerHTML = `<div class="panel models batches"><h3>每批模型</h3><div class="tb"></div></div>
+    <div class="panel models" id="hist"><h3>模型总表${facts([[rows.length + ' 个']])}</h3><div class="tb"></div></div>`;
+  // the user's notes (docs/model_batches.csv): every cell editable, saved when it loses focus
+  const bp = $('.batches', view), nb = 6;  // editable columns per row
+  const drawBatches = () => {
+    const sel = $('#mb').value;
+    $('#mb').innerHTML = '<option value="">全部批次</option>' + B.rows.map((r, i) => `<option value="${i}">${esc(r.batch_zh || '（未命名）')}</option>`).join('');
+    $('#mb').value = sel < B.rows.length ? sel : '';
+    const stale = B.rows.reduce((n, r) => n + ['batch', 'what', 'why', 'result'].filter(k => r[k + '_zh'] && !r[k + '_en']).length, 0);
+    $('h3', bp).innerHTML = '每批模型' + facts([[B.rows.length + ' 批'], stale && ['英文待补', stale + ' 格']]);
+    B.rows.forEach((r, i) => r._i = i);
+    const ed = k => r => `<div class="ed" contenteditable="plaintext-only" data-i="${r._i}" data-c="${k}">${esc(r[k])}</div>`;
+    table($('.tb', bp), B.rows, [
+      ['batch_zh', '批次', ed('batch_zh')], ['dates', '时间', ed('dates')],
+      ['models', '模型', ed('models'), null, '空格分隔的模型名；工具栏选这一批，下面的总表只显示它们'],
+      ['what_zh', '做了什么', ed('what_zh')], ['why_zh', '为什么', ed('why_zh')], ['result_zh', '结果', ed('result_zh')],
+    ], null);
+  };
+  bp.addEventListener('focusout', async ev => {
+    const c = ev.target.closest('.ed'); if (!c) return;
+    const i = +c.dataset.i, k = c.dataset.c, text = c.innerText.trim(), next = ev.relatedTarget && ev.relatedTarget.closest('.ed');
+    if (text === B.rows[i][k]) return;
+    try {
+      B.rows = (await api('/api/model_batches', {i, col: k, text})).rows; drawBatches(); draw(); status('已保存');
+      if (next) { const n = $(`.ed[data-i="${next.dataset.i}"][data-c="${next.dataset.c}"]`, bp); n && n.focus(); }  // redraw replaced the cell Tab went to
+    }
+    catch (e) { status('保存失败：' + e.message, 1); }
+  });
+  $('#badd').onclick = async () => {
+    try { B.rows = (await api('/api/model_batches', {i: null})).rows; drawBatches(); $$('.ed', bp).at(-nb).focus(); }
+    catch (e) { status('新增失败：' + e.message, 1); }
+  };
   const link = (id, page, text) => G.by[id] ? `<a href="#${page}?ds=${encodeURIComponent(id)}">${esc(text)}</a>` : `<span class="mute">${esc(text)}</span>`;
   const evals = r => (r.eval ? r.eval.split('; ') : []).map(e => { const [nr, kn] = e.split(' '), id = nr.split('@')[0];
     return link(id, 'eval', id.slice(5 + r.model.length).replace(/^_/, '') || '评测') + ` <b>${esc(kn)}</b>`; }).join('<br>');
   const rate = r => { const m = /(\d+)\/(\d+)/.exec(r.eval || ''); return m && +m[2] ? m[1] / m[2] : null; };  // of its first eval
   const own = r => E['eval-' + r.model] || {};
-  const draw = () => { const s = $('#mq').value.trim().toLowerCase();
-    table($('.tb', view), rows.filter(r => !s || (r.model + r.note_zh + r.dataset).toLowerCase().includes(s)), [
+  const draw = () => { const s = $('#mq').value.trim().toLowerCase(), b = B.rows[$('#mb').value];
+    const only = b && new Set(b.models.split(/\s+/));
+    table($('.tb', $('#hist')), rows.filter(r => (!s || (r.model + r.note_zh + r.dataset).toLowerCase().includes(s)) && (!only || only.has(r.model))), [
       ['model', '模型', r => `<b>${esc(r.model)}</b>`],
       ['note_zh', '说明', r => esc(r.note_zh)],
       ['dataset', '训练集', r => link(r.dataset, 'review', r.dataset) + (r.data_rev ? ` <span class="mute">@${esc(r.data_rev)}</span>` : ''), null, '@ 后面是训练时的 HF revision'],
@@ -1728,8 +1762,8 @@ async function pageModels(q, view, tools) {
       ['total', '总分', r => own(r).total ? ciBar(own(r).total, 80) : '', r => own(r).total && own(r).total[0], '0.5 完成度 + 0.5 质量'],
       ['funnel', '阶段漏斗', r => own(r).stages ? funnelMini(own(r).stages) : '', r => own(r).stages && own(r).stages[8].k, '每根柱 = 进入该阶段的试次占比，悬停看 通过 / 进入'],
     ], null); };
-  $('#mq').oninput = draw;
-  draw();
+  $('#mq').oninput = draw; $('#mb').onchange = draw;
+  drawBatches(); draw();
   historyRows('eval', h => { E = Object.fromEntries(h.rows.map(x => [x.id, x])); draw(); });
 }
 
@@ -1748,7 +1782,7 @@ async function show() {
 }
 window.addEventListener('hashchange', show);
 document.addEventListener('keydown', ev => {
-  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(ev.target.tagName)) return;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(ev.target.tagName) || ev.target.isContentEditable) return;
   const k = RATES.indexOf(G.rate);
   if (ev.key === '>' || ev.key === '.') setRate(RATES[Math.min(RATES.length - 1, k + 1)]);
   else if (ev.key === '<' || ev.key === ',') setRate(RATES[Math.max(0, k - 1)]);

@@ -235,6 +235,11 @@ PYTHONPATH=src:examples/xlerobot python examples/xlerobot/offline_stage_eval.py 
 上方输入框按名字、说明、训练集筛选，点表头排序（评测列按第一个评测的成功率）。表格本身用 `python docs/workflows/sync/models.py`
 从 HF 重新生成，说明列手写，见 [`../sync/`](../sync/README.zh.md)；网页不改它。
 
+上方的**每批模型**是你的笔记：每次训练的那一批模型做了什么、为什么这样改、结果，存在 git 里的 `docs/model_batches.csv`
+（`batch` / `what` / `why` / `result` 各有 `_zh`、`_en` 两列，`dates`、`models` 共用）。点格子直接改，离开格子就保存（Tab 跳到下一格）；
+工具栏"新增一批"加一行，一行的格子全部清空就删掉这一行。网页只改中文；改了中文，同一格的英文会清空，面板标签显示"英文待补 N 格"，
+英文由人或 agent 补。工具栏的批次下拉框选一批，模型总表只显示它"模型"格里的模型（空格分隔的模型名）。
+
 ## 自动阶段标签（顶栏"阶段"）
 
 顶栏的"阶段"下拉框选一个规则后，每组关节曲线上方画一条彩色阶段条（裁剪审阅卡片和各页面的大图都有），悬停显示阶段名和时间段。
@@ -251,7 +256,7 @@ PYTHONPATH=src:examples/xlerobot python examples/xlerobot/offline_stage_eval.py 
 ## 文件
 
 - `server.py`：服务和 JSON API（`/api/datasets`、`episodes`、`curves`、`stages`、`stageview`、`stage_rules`、`frame`、`review`、`review/edit`、`label`、`rebuild`、`builds`、
-  `quality`、`eval`、`history`、`models`、`curate/*`，以及 `/video`）。`python server.py` 启动时先跑自检。
+  `quality`、`eval`、`history`、`models`、`model_batches`、`curate/*`，以及 `/video`）。`python server.py` 启动时先跑自检。
 - `index.html`：顶栏和样式；`app.js`：六个页面（旧链接 `#curate` 会打开训练集质量页）。
 - `curate.py`：筛选的指标、条件和命令行；`presets/`：筛选预设（进 git）。
 - 运行时生成（不进 git）：`outputs/dataset_viewer/`（静帧和分数缓存、spec 备份、构建记录和日志）。
