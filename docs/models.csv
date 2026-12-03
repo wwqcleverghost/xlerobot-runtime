@@ -1,5 +1,4 @@
 model,note_zh,note_en,dataset,data_rev,git,steps,batch,wandb,eval
-junimo-kart-ppo,,,,,,,,,
 v1-act,ACT，v1 原始录制（handover1，旧场景）,ACT on the raw handover1 recordings (old scene),v1-handover1,,,100000,8,handover/mmme0qik,
 v1-smolvla,SmolVLA 微调,SmolVLA fine-tune,v1-handover1,,,20000,16,handover/sr698zwu,
 v2-act,ACT，v2 原始录制（handover2，实验室场景）,ACT on the raw handover2 recordings (lab scene),v2-handover2,,,100000,8,handover4/7sz5pg3x,eval-v2-act@e487543a 7/10

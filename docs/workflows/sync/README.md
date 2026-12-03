@@ -62,7 +62,7 @@ Before leaving a machine: uncommitted files should be 0 (commit and push). On ar
 
 ## The model table `docs/models.csv`
 
-One row per model on HF. `note_zh` / `note_en` say in one sentence what it is; `dataset`, `steps`, `batch`, `wandb` come from
+One row per model of this project on HF (named `v<N>-...`; other models on the account are skipped). `note_zh` / `note_en` say in one sentence what it is; `dataset`, `steps`, `batch`, `wandb` come from
 the model repo's `train_config.json`; `git` and `data_rev` are the code commit and training set revision it was trained with
 (for models trained before 2026-11-14 only the checked ones are filled, the rest are empty); `eval` lists its test sets as
 `name@revision successes/trials`. Total scores with confidence intervals: `../eval-scoring/report.py` or the dataset viewer.

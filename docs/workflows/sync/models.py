@@ -14,6 +14,7 @@ from pathlib import Path
 OWNER = "wwqcleverghost"
 CSV = Path(__file__).resolve().parents[2] / "models.csv"
 COLS = ["model", "note_zh", "note_en", "dataset", "data_rev", "git", "steps", "batch", "wandb", "eval"]
+OURS = re.compile(r"v\d+-")  # this project's models (docs/workflows/naming); the account also holds other projects' models
 START = re.compile(r"start \S+ git (\S+) data \S+@(\w*)")
 
 
@@ -34,7 +35,7 @@ def main() -> None:
 
     api = HfApi()
     rows = {r["model"]: r for r in csv.DictReader(CSV.open())} if CSV.exists() else {}
-    models = sorted(m.id.split("/")[1] for m in api.list_models(author=OWNER))
+    models = sorted(n for m in api.list_models(author=OWNER) if OURS.match(n := m.id.split("/")[1]))
     evals: dict[str, list[str]] = {}
     for d in sorted(x.id for x in api.list_datasets(author=OWNER)):
         m = owner_of(d.split("/")[1], models) if d.split("/")[1].startswith("eval-") else None
@@ -72,5 +73,6 @@ if __name__ == "__main__":
     assert owner_of("eval-v6-flow_h16_s8_takeover", ms) == ms[0] and owner_of("eval-v1-records_20261001", ms) is None
     assert success_files(["success.csv", "dataset/success.csv", "set1/dataset/success.csv", "a/success.csv.bak"]) == [
         "dataset/success.csv", "set1/dataset/success.csv"]
+    assert OURS.match("v6-flow_h16_s8") and not OURS.match("junimo-kart-ppo")
     assert START.findall("=== 2026-11-14 10:00:00 start m git abc1234+dirty data d@7c8ed927") == [("abc1234+dirty", "7c8ed927")]
     main()

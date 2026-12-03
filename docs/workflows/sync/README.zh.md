@@ -59,7 +59,7 @@ bash docs/workflows/sync/where.sh
 
 ## 模型总表 `docs/models.csv`
 
-一行一个 HF 上的模型。`note_zh` / `note_en` 是一句话说明；`dataset`、`steps`、`batch`、`wandb` 来自模型仓库的
+一行一个 HF 上本项目的模型（名字是 `v<N>-...`；账号里别的项目的模型不收）。`note_zh` / `note_en` 是一句话说明；`dataset`、`steps`、`batch`、`wandb` 来自模型仓库的
 `train_config.json`；`git`、`data_rev` 是训练用的代码提交和训练集 revision（2026-11-14 之前训练的模型里，只填了核对过的，其余留空）；
 `eval` 是它的各个评测集：`名字@revision 成功数/试次数`。带置信区间的总分用 `../eval-scoring/report.py` 或网页工具看。
 
