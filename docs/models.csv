@@ -24,15 +24,10 @@ v5-flow_h16_s8_noshift,v5 基线去掉图像平移类增强（中心裁剪、无
 v5-flow_h16_s8_sepenc,v5 基线，每个相机单独一个图像编码器,v5 baseline with one image encoder per camera,v5-handover-perfect,,,100000,24,handover-react-v2/r14ovbyh,eval-v5-flow_h16_s8_sepenc@6d667d2b 4/10
 v5-flow_h16_s8_strict,v5 基线，只用最干净的 64 条（strict 子集）,v5 baseline on the 64 cleanest episodes (strict subset),v5-handover-perfect-strict,,,100000,24,handover-perfect/35lzyis8,eval-v5-flow_h16_s8_strict@d7c6bbe3 6/10
 v6-flow_h16_s8,v6 基线：v6-handover-curated（评分筛选 58 条，12 维），140K 步；v6 各变体都和它比,"v6 baseline: v6-handover-curated (58 graded episodes, 12-dim), 140K steps; every v6 variant is compared with it",v6-handover-curated,,,140000,24,handover/twv68fkw,eval-v6-flow_h16_s8@95bab75a 31/50
-v6-flow_h16_s8_100k,v6 基线同一次训练的 100K 检查点,100K checkpoint of the v6 baseline run,v6-handover-curated,,,140000,24,handover/twv68fkw,
 v6-flow_h16_s8_120k,v6 基线同一次训练的 120K 检查点,120K checkpoint of the v6 baseline run,v6-handover-curated,,,140000,24,handover/twv68fkw,eval-v6-flow_h16_s8_120k@7d40c3d0 12/20
 v6-flow_h16_s8_corr,v6 基线在 v6-corrections（纠正片段）上微调 8K 步，lr 2e-5,"v6 baseline fine-tuned on v6-corrections (recovery segments), 8K steps, lr 2e-5",v6-corrections,,,8000,24,handover/hjkjjiwq,eval-v6-flow_h16_s8_corr@13f47eef 0/3
-v6-flow_h16_s8_corr_2k,上面那次微调的 2K 检查点（遗忘最少）,2K checkpoint of that fine-tune (forgets least),v6-corrections,,,8000,24,handover/hjkjjiwq,
 v6-flow_h16_s8_corrmix,v6 基线在 v6 + 3 份纠正片段的混合集上微调 10K 步,"v6 baseline fine-tuned on v6 + corrections x3, 10K steps",v6-handover-curated-corrx3,,,10000,24,handover/rghbmyjo,eval-v6-flow_h16_s8_corrmix@c785ccab 1/3
-v6-flow_h16_s8_corrmix_2k,corrmix 微调的 2K 检查点,2K checkpoint of the corrmix fine-tune,v6-handover-curated-corrx3,,,10000,24,handover/rghbmyjo,
 v6-flow_h16_s8_corrmix_4k,corrmix 微调的 4K 检查点,4K checkpoint of the corrmix fine-tune,v6-handover-curated-corrx3,,,10000,24,handover/rghbmyjo,eval-v6-flow_h16_s8_corrmix_4k@3fa6c0cc 0/1
-v6-flow_h16_s8_corrmix_6k,corrmix 微调的 6K 检查点,6K checkpoint of the corrmix fine-tune,v6-handover-curated-corrx3,,,10000,24,handover/rghbmyjo,
-v6-flow_h16_s8_corrmix_8k,corrmix 微调的 8K 检查点,8K checkpoint of the corrmix fine-tune,v6-handover-curated-corrx3,,,10000,24,handover/rghbmyjo,
 v6-flow_h16_s8_progdelta,进度回喂 delta：阶段进度 s 既是输入也预测，预测 真 s − 带误差的输入 s,"Progress feedback, delta: stage progress s is input and predicted; predicts true s minus the noisy input s",v6-handover-curated-cumprog,7c8ed927,5c82a505,140000,24,handover/5wjpum50,eval-v6-flow_h16_s8_progdelta@6727add8 20/30
 v6-flow_h16_s8_progdelta_rabc,progdelta + RA-BC（往前看 3 秒的最大进度加权）,progdelta + RA-BC (weighted by the best progress within 3 s),v6-handover-curated-cumprog,7c8ed927,5c82a505,140000,24,handover/gsubt42m,eval-v6-flow_h16_s8_progdelta_rabc@466040a4 19/30
 v6-flow_h16_s8_progdeltainc,进度回喂 deltainc：预测纯增量（真 s − 真的当前 s）,"Progress feedback, deltainc: predicts the pure increment (true s minus the true current s)",v6-handover-curated-cumprog,7c8ed927,5c82a505,140000,24,handover/cq9kxuuw,eval-v6-flow_h16_s8_progdeltainc@1b6c0b53 1/3
